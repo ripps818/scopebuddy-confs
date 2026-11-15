@@ -164,6 +164,7 @@ _fm_helixsr_build() {   # dir
         rm -f "$tmpdll"; rmdir "$lock"; _fm_log "hlx-dlss: couldn't unpack $nv"; return 0
     fi
     _fm_log "hlx-dlss: building the network in the background (log: $dir/fsr-multi-build.log)"
+    command -v notify-send >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && scb_host notify-send -a ScopeBuddy -t 8000 "Building HLX DLSS" "Running in the background for several minutes; HLX DLSS shows up on a later launch." 2>/dev/null
     ( cd "$dir" && scb_host nice -n 10 setsid ./helixsr-setup.sh --no-fg ${kflag:+"$kflag"} --dlss "$tmpdll" </dev/null >"$dir/fsr-multi-build.log" 2>&1
       rm -f "$tmpdll"; rmdir "$lock" 2>/dev/null ) >/dev/null 2>&1 &
     disown 2>/dev/null || true
@@ -171,13 +172,26 @@ _fm_helixsr_build() {   # dir
 
 # Stage HelixSR's DLLs (newest unpacked version that has HLX FSR 4) into $FSRMULTI_SRC
 _fm_helixsr_stage() {
-    local d dir="" built k want
+    local d dir="" built k want cust
     for d in $(find "$FSRMULTI_HX_ROOT" -mindepth 1 -maxdepth 1 -type d -name 'v*' -printf '%f\n' 2>/dev/null | sort -rV); do
         [ -f "$FSRMULTI_HX_ROOT/$d/HLX-FSR4/amd_fidelityfx_upscaler_dx12.dll" ] && { dir="$FSRMULTI_HX_ROOT/$d"; break; }
     done
     [ -n "$dir" ] || return 0
     cmp -s "$dir/HLX-FSR4/amd_fidelityfx_upscaler_dx12.dll" "$FSRMULTI_SRC/fsr-hlx-fsr4.dll" 2>/dev/null \
         || cp -f --reflink=auto "$dir/HLX-FSR4/amd_fidelityfx_upscaler_dx12.dll" "$FSRMULTI_SRC/fsr-hlx-fsr4.dll"
+    # HLX FSR 4 Full (ships in the Scaler package's custom folder) and HLX FSR 4's Vulkan build
+    cust="$dir/helixsr-scaler/OptiScaler/custom"
+    if [ -f "$cust/HLX FSR 4 Full/ffx/amd_fidelityfx_upscaler_dx12.dll" ]; then
+        cmp -s "$cust/HLX FSR 4 Full/ffx/amd_fidelityfx_upscaler_dx12.dll" "$FSRMULTI_SRC/fsr-hlx-fsr4-full.dll" 2>/dev/null \
+            || cp -f --reflink=auto "$cust/HLX FSR 4 Full/ffx/amd_fidelityfx_upscaler_dx12.dll" "$FSRMULTI_SRC/fsr-hlx-fsr4-full.dll"
+        [ -f "$cust/HLX FSR 4 Full/ffx/hlx_fsr4.ini" ] && cp -f "$cust/HLX FSR 4 Full/ffx/hlx_fsr4.ini" "$FSRMULTI_SRC/fsr-hlx-fsr4-full.ini"
+    else
+        rm -f "$FSRMULTI_SRC"/fsr-hlx-fsr4-full.{dll,ini}
+    fi
+    if [ -f "$cust/HLX FSR 4/ffx_vk/amd_fidelityfx_upscaler_vk.dll" ]; then
+        cmp -s "$cust/HLX FSR 4/ffx_vk/amd_fidelityfx_upscaler_vk.dll" "$FSRMULTI_SRC/ffxvk-hlx-fsr4.dll" 2>/dev/null \
+            || cp -f --reflink=auto "$cust/HLX FSR 4/ffx_vk/amd_fidelityfx_upscaler_vk.dll" "$FSRMULTI_SRC/ffxvk-hlx-fsr4.dll"
+    fi
     # built = differs from the helixsr.dll the ZIP shipped (its hash is in the release's SHA256SUMS)
     built=0
     if [ -f "$dir/HelixSR/helixsr.dll" ] && [ -f "$dir/.SHA256SUMS" ]; then
@@ -239,6 +253,8 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
         case "$n" in
             fsr-dittosr.dll) api=ffx; dll=amd_fidelityfx_dx12.dll; ini=dittosr.ini ;;
             ffxvk-dittosr.dll) api=ffx_vk; dll=amd_fidelityfx_vk.dll; ini=dittosr.ini ;;
+            ffxvk-hlx-fsr4.dll) api=ffx_vk; dll=amd_fidelityfx_upscaler_vk.dll ;;
+            fsr-hlx-fsr4-full.dll) api=ffx; dll=amd_fidelityfx_upscaler_dx12.dll; ini=hlx_fsr4.ini ;;
             fsr-*) api=ffx; dll=amd_fidelityfx_upscaler_dx12.dll ;;
             *) api=dlss; dll=helixsr.dll ;;
         esac
@@ -258,6 +274,6 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
 fi
 
 unset -f _fm_log _fm_cyboman_update _fm_dittosr_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_stage
-unset _fm_n _fm_lockfd f n d api dll ini want k
+unset _fm_n _fm_lockfd f n d api dll ini want k cust
 
 scb_guard_end

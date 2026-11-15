@@ -184,6 +184,7 @@ scb_fm_name() {
         cyboman-412l-exact) printf 'Cyboman Lite Exact' ;;
         cyboman-412l-lossy) printf 'Cyboman Lite Lossy' ;;
         hlx-fsr4) printf 'HLX FSR 4' ;;
+        hlx-fsr4-full) printf 'HLX FSR 4 Full' ;;
         hlx-dlss) printf 'HLX DLSS' ;;
         hlx-dlss-k) printf 'HLX DLSS K' ;;
         dittosr) printf 'DittoSR' ;;
