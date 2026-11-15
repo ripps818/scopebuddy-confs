@@ -11,6 +11,7 @@ VENOM_MODE="${VENOM_MODE:-on}"
 VENOM_CHANNEL="${VENOM_CHANNEL:-release}"
 VENOM_TAG="${VENOM_TAG:-}"
 VENOM_PROXY="${VENOM_PROXY:-dxgi.dll}"
+VENOM_BUNDLE="${VENOM_BUNDLE:-1}"
 VENOM_CHECK_HOURS="${VENOM_CHECK_HOURS:-24}"
 VENOM_UMU_SECONDS="${VENOM_UMU_SECONDS:-180}"
 VENOM_LOG="${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/venom.log"
@@ -99,6 +100,12 @@ case "$VENOM_MODE" in
             export LOW_LATENCY_LAYER="${LOW_LATENCY_LAYER:-1}"   # like fsr4/cyboman: Venom's FSR 4 path wants the low latency layer
             scb_opti_on || export PROTON_USE_OPTISCALER=1       # Proton's OptiScaler is what gets replaced
             [ "$VENOM_PROXY" != dxgi.dll ] && export PROTON_OPTISCALER_NAME="$VENOM_PROXY"
+            # the add-ons: fsr-multi's upscalers and ANR's FG provider are put in OptiScaler's custom/ folder
+            # (nothing selected; pick them in OptiScaler's menu). Proton's OptiScaler is on by now.
+            if [ "$VENOM_BUNDLE" = 1 ]; then
+                source "${BASH_SOURCE[0]%/*}/fsr-multi.sh" || _vn_log "the fsr-multi add-ons failed (see fsr-multi.log)"
+                ANR_SELECT=0 source "${BASH_SOURCE[0]%/*}/anr.sh" || _vn_log "the ANR add-on failed (see anr.log)"
+            fi
             mkdir -p "$VENOM_ROOT"
             if command -v flock >/dev/null && exec {_vn_lockfd}>"$VENOM_ROOT/.lock"; then
                 flock -w 300 "$_vn_lockfd"

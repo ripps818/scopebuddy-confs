@@ -6,6 +6,7 @@ unset _scb_lib
 ANR_ROOT="${ANR_ROOT:-$SCB_DLLS/anr}"
 ANR_TAG="${ANR_TAG:-}"
 ANR_CHECK_HOURS="${ANR_CHECK_HOURS:-24}"
+ANR_SELECT="${ANR_SELECT:-1}"   # 0: install the provider only, leave the choice to OptiScaler's menu (venom.conf bundle)
 ANR_LOG="${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/anr.log"
 ANR_NAME="Apex Neural Rendering FG"
 ANR_DST="${STEAM_COMPAT_DATA_PATH:-}/pfx/drive_c/windows/system32/umu/OptiScaler/custom/$ANR_NAME"
@@ -82,6 +83,7 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && scb_opti_on; then
 fi
 
 # Point OptiScaler at ANR through Proton's config (OptiScaler.ini itself is never edited)
+if [ "$ANR_SELECT" = 1 ]; then
 case "${PROTON_OPTISCALER_CONFIG:-}" in
     *FrameGen.FGNvngxReplacement=*) ;;
     *)
@@ -89,5 +91,6 @@ case "${PROTON_OPTISCALER_CONFIG:-}" in
         export PROTON_OPTISCALER_CONFIG
         ;;
 esac
+fi
 unset -f _anr_update _anr_install _anr_log
 unset _anr_lockfd
