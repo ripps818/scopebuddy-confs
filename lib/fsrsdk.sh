@@ -3,7 +3,7 @@ _scb_lib="${BASH_SOURCE[0]%/*}"
 source "$_scb_lib/common.sh"
 unset _scb_lib
 
-export LOW_LATENCY_LAYER=1
+export LOW_LATENCY_LAYER="${LOW_LATENCY_LAYER:-1}"
 
 FSR4SDK_ROOT="${FSR4SDK_ROOT:-$SCB_DLLS/fsrsdk}"
 FSR4SDK_REF="${FSR4SDK_REF:-main}"

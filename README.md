@@ -89,5 +89,6 @@ The confs are thin. Each one sources a script of the same name in `lib/`, and th
 
 - Downloads: `~/.local/share/scopebuddy-dlls/<component>/` (`$SCB_DLLS`).
 - Downloads show a small progress window (zenity or yad: a bar with the size when known; kdialog or notify-send: a pop-up) once one runs longer than 2 seconds, so a slow first launch isn't a silent wait. `SCB_DL_POPUP=0` turns it off, `SCB_DL_POPUP_DELAY=<seconds>` changes the delay. It needs one of those tools on the host and a display.
+- `LOW_LATENCY_LAYER=1` is the default whenever Proton's OptiScaler is on (`scb.conf`, and every OptiScaler conf of ours). Set `LOW_LATENCY_LAYER=0` yourself (launch options, `common.conf`, or the game conf above the `source` lines) to turn it off.
 - Logs: `~/.config/scopebuddy/<conf>.log` (`anr`, `cyboman`, `fsr-multi`, `fsrsdk`, `opennr`, `venom`, `luma`, `mako`).
 - Per-game switches go in launch options before `scb`: `SCB_NO_RESET=1`, `SCB_NO_OPTIPATCHER=1`.
