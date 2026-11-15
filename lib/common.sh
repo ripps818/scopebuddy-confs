@@ -34,10 +34,62 @@ scb_log() {   # logfile tag message
 # Steam's launch environment can break host tools (curl in particular)
 scb_host() { env -u LD_PRELOAD -u LD_LIBRARY_PATH "$@"; }
 
+# --- download window ---------------------------------------------------------------------------------
+# A small progress window while scb_fetch downloads something that takes more than a moment
+# (SCB_DL_POPUP_DELAY seconds, default 2; tiny files never show it). zenity or yad: progress bar with a
+# percentage when the server tells the size, else pulsing. kdialog: a timed pop-up. Otherwise notify-send.
+# SCB_DL_POPUP=0 turns it off. Needs a display; it is skipped silently without one.
+_scb_dl_begin() {   # url dest
+    _SCB_DL_PID=""
+    [ "${SCB_DL_POPUP:-1}" = 1 ] && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] || return 0
+    local url=$1 dest=$2 label tool=""
+    label=${url##*/}; label=${label%%\?*}
+    for tool in zenity yad kdialog notify-send; do command -v "$tool" >/dev/null 2>&1 && break; tool=""; done
+    [ -n "$tool" ] || return 0
+    (
+        trap 'kill $(jobs -p) 2>/dev/null; exit 0' TERM
+        sleep "${SCB_DL_POPUP_DELAY:-2}" & wait $!
+        case "$tool" in
+            zenity|yad)
+                local total size pct mb
+                total=$(scb_host curl -sIL --max-time 10 "$url" 2>/dev/null | tr -d '\r' \
+                        | awk 'tolower($1)=="content-length:" {n=$2} END {print n+0}')
+                if [ "${total:-0}" -gt 0 ] 2>/dev/null; then
+                    { while :; do
+                        size=$(stat -c %s "$dest" 2>/dev/null || echo 0)
+                        pct=$((size * 100 / total)); [ "$pct" -gt 99 ] && pct=99
+                        mb=$((size / 1048576)); echo "$pct"; echo "# $label  ($mb of $((total / 1048576)) MB)"
+                        sleep 0.5
+                    done; } | scb_host "$tool" --progress --no-cancel --title="ScopeBuddy: downloading" --width=420 \
+                        --text="$label" 2>/dev/null &
+                else
+                    scb_host "$tool" --progress --pulsate --no-cancel --title="ScopeBuddy: downloading" --width=420 \
+                        --text="$label" </dev/zero 2>/dev/null &
+                fi
+                wait $! ;;
+            kdialog) scb_host kdialog --title "ScopeBuddy" --passivepopup "Downloading $label ..." 600 2>/dev/null ;;
+            notify-send) scb_host notify-send -a ScopeBuddy -t 6000 "Downloading" "$label" 2>/dev/null ;;
+        esac
+    ) >/dev/null 2>&1 &
+    _SCB_DL_PID=$!
+    disown "$_SCB_DL_PID" 2>/dev/null || true
+}
+
+_scb_dl_end() {
+    [ -n "${_SCB_DL_PID:-}" ] || return 0
+    kill "$_SCB_DL_PID" 2>/dev/null || true
+    _SCB_DL_PID=""
+    return 0
+}
+
 scb_fetch() {   # url dest [max-seconds]
-    if command -v curl >/dev/null 2>&1; then scb_host curl -fsSL --retry 2 --connect-timeout 10 --max-time "${3:-900}" -o "$2" "$1"
-    elif command -v wget >/dev/null 2>&1; then scb_host wget -q -T "${3:-900}" -t 3 -O "$2" "$1"
-    else return 1; fi
+    local rc=1
+    _scb_dl_begin "$1" "$2"
+    if command -v curl >/dev/null 2>&1; then scb_host curl -fsSL --retry 2 --connect-timeout 10 --max-time "${3:-900}" -o "$2" "$1" && rc=0
+    elif command -v wget >/dev/null 2>&1; then scb_host wget -q -T "${3:-900}" -t 3 -O "$2" "$1" && rc=0
+    fi
+    _scb_dl_end
+    return $rc
 }
 
 scb_get() {   # url [header]: body to stdout
