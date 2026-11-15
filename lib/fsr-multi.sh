@@ -187,7 +187,9 @@ _fm_helixsr_build() {   # dir
     local job='cd "$1" || exit 1
         ./helixsr-setup.sh --no-fg ${5:+"$5"} --dlss "$2" </dev/null >"$1/fsr-multi-build.log" 2>&1; rc=$?
         rm -f "$2"; printf "%s" "$rc" >"$1/.fsrmulti-build.done"; rmdir "$3" 2>/dev/null
-        printf "%s [fsr-multi] build finished, exit %s (log: %s)\n" "$(date "+%F %T")" "$rc" "$1/fsr-multi-build.log" >>"$4"'
+        printf "%s [fsr-multi] build finished, exit %s (log: %s)\n" "$(date "+%F %T")" "$rc" "$1/fsr-multi-build.log" >>"$4"
+        grep -i "preset k\|was not built\|not in this package\|error\|no proton" "$1/fsr-multi-build.log" | tail -4 | while IFS= read -r l; do
+            printf "%s [fsr-multi]   setup says: %s\n" "$(date "+%F %T")" "$l" >>"$4"; done'
     if command -v systemd-run >/dev/null 2>&1 \
        && scb_host systemd-run --user --quiet --collect --description="ScopeBuddy: HLX DLSS build" -p Nice=10 \
             --setenv=PATH --setenv=HOME --setenv=XDG_RUNTIME_DIR --setenv=XDG_CACHE_HOME --setenv=XDG_DATA_HOME \
