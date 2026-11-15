@@ -27,5 +27,5 @@ for f in helixsr optiscaler-reset hdr dualsense dualsense-ge gamemode afmf nvapi
 done
 echo "confs installed to $cfg (changed files backed up as .bak), scripts in $cfg/lib"
 
-# Auto-downloaded on first launch: cyboman, fsr-multi (cyboman/hlx), fsrsdk, opennr, venom, mfgunlocker, optipatcher.
+# Auto-downloaded on first launch: anr, cyboman, fsr-multi (cyboman/hlx), fsrsdk, opennr, venom, mfgunlocker, optipatcher.
 # Not handled here: opennr's neural backend files, the HelixSR DLSS network build, and the driver files (fsr4-driver-4.1.2).
