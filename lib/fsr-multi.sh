@@ -165,13 +165,21 @@ _fm_helixsr_build() {   # dir
     fi
     _fm_log "hlx-dlss: building the network in the background (log: $dir/fsr-multi-build.log)"
     command -v notify-send >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && scb_host notify-send -a ScopeBuddy -t 8000 "Building HLX DLSS" "Running in the background for several minutes; HLX DLSS shows up on a later launch." 2>/dev/null
-    # the whole job runs in its own session, so it outlives the game and Steam's process cleanup; it logs how it ended
-    scb_host setsid nice -n 10 bash -c '
-        cd "$1" || exit 1
+    # The job must outlive the game: Steam (or systemd, for the game's scope) cleans up everything the launch
+    # started, even setsid'd processes, which is how an earlier build died halfway. So it goes into its own
+    # transient user unit (systemd-run); without systemd it falls back to a new session. It logs how it ended.
+    local job='cd "$1" || exit 1
         ./helixsr-setup.sh --no-fg ${5:+"$5"} --dlss "$2" </dev/null >"$1/fsr-multi-build.log" 2>&1; rc=$?
         rm -f "$2"; rmdir "$3" 2>/dev/null
-        printf "%s [fsr-multi] build finished, exit %s (log: %s)\n" "$(date "+%F %T")" "$rc" "$1/fsr-multi-build.log" >>"$4"' \
-        _ "$dir" "$tmpdll" "$lock" "$FSRMULTI_LOG" "$kflag" </dev/null >/dev/null 2>&1 &
+        printf "%s [fsr-multi] build finished, exit %s (log: %s)\n" "$(date "+%F %T")" "$rc" "$1/fsr-multi-build.log" >>"$4"'
+    if command -v systemd-run >/dev/null 2>&1 \
+       && scb_host systemd-run --user --quiet --collect --description="ScopeBuddy: HLX DLSS build" -p Nice=10 \
+            --setenv=PATH --setenv=HOME --setenv=XDG_RUNTIME_DIR --setenv=XDG_CACHE_HOME --setenv=XDG_DATA_HOME \
+            bash -c "$job" _ "$dir" "$tmpdll" "$lock" "$FSRMULTI_LOG" "$kflag" </dev/null >/dev/null 2>&1; then
+        _fm_log "hlx-dlss: started as a systemd user unit (journalctl --user -u 'run-*' / the build log)"
+    else
+        scb_host setsid nice -n 10 bash -c "$job" _ "$dir" "$tmpdll" "$lock" "$FSRMULTI_LOG" "$kflag" </dev/null >/dev/null 2>&1 &
+    fi
     disown 2>/dev/null || true
 }
 
