@@ -13,6 +13,7 @@ FSRMULTI_TARGET="${FSR4_DLL_TARGET:-rx7000}"
 FSRMULTI_CYBOMAN="${FSRMULTI_CYBOMAN:-1}"
 FSRMULTI_HELIXSR="${FSRMULTI_HELIXSR:-1}"
 FSRMULTI_HX_BUILD="${FSRMULTI_HX_BUILD:-0}"
+FSRMULTI_HX_K="${FSRMULTI_HX_K:-1}"
 FSRMULTI_CHECK_HOURS="${FSRMULTI_CHECK_HOURS:-24}"
 FSRMULTI_HX_ROOT="${HELIXSR_ROOT:-$SCB_DLLS/helixsr}"
 FSRMULTI_LOG="${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/fsr-multi.log"
@@ -108,7 +109,8 @@ print(r["tag_name"], a[z], a["SHA256SUMS.txt"])') \
 # helixsr-setup.sh --no-fg with stdin closed: every other question is answered no, so it installs into no
 # game. Takes several minutes, niced; the DLL shows up as the hlx-dlss entry from the next launch on.
 _fm_helixsr_build() {   # dir
-    local dir="$1" lock="$1/.fsrmulti-build" nv tmpdll
+    local dir="$1" lock="$1/.fsrmulti-build" nv tmpdll kflag=""
+    [ "$FSRMULTI_HX_K" = 1 ] && kflag=--preset-k      # also build Preset K (many more minutes)
     [ "$FSRMULTI_HX_BUILD" = 1 ] || return 0
     pgrep -f "$dir/setup/helixsr_setup.py" >/dev/null 2>&1 && return 0
     [ -d "$lock" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +120 2>/dev/null)" ] && rmdir "$lock" 2>/dev/null
@@ -122,14 +124,14 @@ _fm_helixsr_build() {   # dir
         rm -f "$tmpdll"; rmdir "$lock"; _fm_log "hlx-dlss: couldn't unpack $nv"; return 0
     fi
     _fm_log "hlx-dlss: building the network in the background (log: $dir/fsr-multi-build.log)"
-    ( cd "$dir" && scb_host nice -n 10 setsid ./helixsr-setup.sh --no-fg --dlss "$tmpdll" </dev/null >"$dir/fsr-multi-build.log" 2>&1
+    ( cd "$dir" && scb_host nice -n 10 setsid ./helixsr-setup.sh --no-fg ${kflag:+"$kflag"} --dlss "$tmpdll" </dev/null >"$dir/fsr-multi-build.log" 2>&1
       rm -f "$tmpdll"; rmdir "$lock" 2>/dev/null ) >/dev/null 2>&1 &
     disown 2>/dev/null || true
 }
 
 # Stage HelixSR's DLLs (newest unpacked version that has HLX FSR 4) into $FSRMULTI_SRC
 _fm_helixsr_stage() {
-    local d dir="" built
+    local d dir="" built k want
     for d in $(find "$FSRMULTI_HX_ROOT" -mindepth 1 -maxdepth 1 -type d -name 'v*' -printf '%f\n' 2>/dev/null | sort -rV); do
         [ -f "$FSRMULTI_HX_ROOT/$d/HLX-FSR4/amd_fidelityfx_upscaler_dx12.dll" ] && { dir="$FSRMULTI_HX_ROOT/$d"; break; }
     done
@@ -146,10 +148,30 @@ _fm_helixsr_stage() {
         cmp -s "$dir/HelixSR/helixsr.dll" "$FSRMULTI_SRC/dlss-hlx-dlss.dll" 2>/dev/null \
             || cp -f --reflink=auto "$dir/HelixSR/helixsr.dll" "$FSRMULTI_SRC/dlss-hlx-dlss.dll"
         [ -f "$dir/HelixSR/helixsr.ini" ] && cp -f "$dir/HelixSR/helixsr.ini" "$FSRMULTI_SRC/dlss-hlx-dlss.ini"
-        [ -f "$SCB_CONFIGDIR/helixsr.ini" ] && cp -f "$SCB_CONFIGDIR/helixsr.ini" "$FSRMULTI_SRC/dlss-hlx-dlss.ini"
+        if [ -f "$SCB_CONFIGDIR/helixsr.ini" ]; then cp -f "$SCB_CONFIGDIR/helixsr.ini" "$FSRMULTI_SRC/dlss-hlx-dlss.uini"
+        else rm -f "$FSRMULTI_SRC/dlss-hlx-dlss.uini"; fi
     else
-        rm -f "$FSRMULTI_SRC/dlss-hlx-dlss.dll" "$FSRMULTI_SRC/dlss-hlx-dlss.ini"
+        rm -f "$FSRMULTI_SRC/dlss-hlx-dlss.dll" "$FSRMULTI_SRC/dlss-hlx-dlss.ini" "$FSRMULTI_SRC/dlss-hlx-dlss.uini"
         _fm_log "hlx-dlss not built yet: run $dir/helixsr-setup.sh by hand (FSRMULTI_HX_BUILD=1 to automate)"
+    fi
+    # Preset K (HelixSR/k/): its own DLL plus a kernel pack and weights; only there once the setup built it
+    k="$dir/HelixSR/k"
+    if [ "$FSRMULTI_HX_K" = 1 ] && [ -s "$k/helixsr.dll" ] && [ -s "$k/helixsr_modelk_kernels.pak" ] && [ -s "$k/helixsr_modelk_weights.bin" ]; then
+        cmp -s "$k/helixsr.dll" "$FSRMULTI_SRC/dlss-hlx-dlss-k.dll" 2>/dev/null \
+            || cp -f --reflink=auto "$k/helixsr.dll" "$FSRMULTI_SRC/dlss-hlx-dlss-k.dll"
+        cmp -s "$k/helixsr_modelk_kernels.pak" "$FSRMULTI_SRC/dlss-hlx-dlss-k.pak" 2>/dev/null \
+            || cp -f --reflink=auto "$k/helixsr_modelk_kernels.pak" "$FSRMULTI_SRC/dlss-hlx-dlss-k.pak"
+        cmp -s "$k/helixsr_modelk_weights.bin" "$FSRMULTI_SRC/dlss-hlx-dlss-k.bin" 2>/dev/null \
+            || cp -f --reflink=auto "$k/helixsr_modelk_weights.bin" "$FSRMULTI_SRC/dlss-hlx-dlss-k.bin"
+        [ -f "$k/helixsr.ini" ] && cp -f "$k/helixsr.ini" "$FSRMULTI_SRC/dlss-hlx-dlss-k.ini"
+        if [ -f "$SCB_CONFIGDIR/helixsr-k.ini" ]; then cp -f "$SCB_CONFIGDIR/helixsr-k.ini" "$FSRMULTI_SRC/dlss-hlx-dlss-k.uini"
+        else rm -f "$FSRMULTI_SRC/dlss-hlx-dlss-k.uini"; fi
+    else
+        rm -f "$FSRMULTI_SRC"/dlss-hlx-dlss-k.{dll,pak,bin,ini,uini}
+        [ "$FSRMULTI_HX_K" = 1 ] && _fm_log "hlx-dlss-k (Preset K) not built yet: run $dir/helixsr-setup.sh --preset-k by hand"
+    fi
+    # build what is missing (needs the network, or Preset K, not yet there)
+    if [ "$built" = 0 ] || { [ "$FSRMULTI_HX_K" = 1 ] && [ ! -f "$FSRMULTI_SRC/dlss-hlx-dlss-k.dll" ]; }; then
         _fm_helixsr_build "$dir"
     fi
 }
@@ -169,20 +191,25 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
         [ -f "$f" ] || continue
         n=${f##*/}
         case "$n" in
-            fsr-*) api=ffx; dll=amd_fidelityfx_upscaler_dx12.dll; n=${n#fsr-} ;;
-            *) api=dlss; dll=helixsr.dll; n=${n#dlss-} ;;
+            fsr-*) api=ffx; dll=amd_fidelityfx_upscaler_dx12.dll ;;
+            *) api=dlss; dll=helixsr.dll ;;
         esac
-        n=${n%.dll}
+        n=$(scb_fm_name "$n")      # the folder name is the name OptiScaler shows
         d="$FSRMULTI_DST/$n/$api"
         mkdir -p "$d" 2>/dev/null || continue
         cmp -s "$f" "$d/$dll" 2>/dev/null || cp -f --reflink=auto "$f" "$d/$dll" 2>/dev/null || true
-        [ -f "${f%.dll}.ini" ] && cp -f "${f%.dll}.ini" "$d/helixsr.ini" 2>/dev/null
+        # ini: yours in the config dir always wins; the build's default is only written when the prefix has none
+        # (the reset keeps *.ini, so edits made in the prefix survive)
+        if [ -f "${f%.dll}.uini" ]; then cp -f "${f%.dll}.uini" "$d/helixsr.ini" 2>/dev/null
+        elif [ -f "${f%.dll}.ini" ] && [ ! -f "$d/helixsr.ini" ]; then cp -f "${f%.dll}.ini" "$d/helixsr.ini" 2>/dev/null; fi
+        [ -f "${f%.dll}.pak" ] && { cmp -s "${f%.dll}.pak" "$d/helixsr_modelk_kernels.pak" 2>/dev/null || cp -f --reflink=auto "${f%.dll}.pak" "$d/helixsr_modelk_kernels.pak" 2>/dev/null; }
+        [ -f "${f%.dll}.bin" ] && { cmp -s "${f%.dll}.bin" "$d/helixsr_modelk_weights.bin" 2>/dev/null || cp -f --reflink=auto "${f%.dll}.bin" "$d/helixsr_modelk_weights.bin" 2>/dev/null; }
         _fm_n+="${_fm_n:+ }$n"
     done
     _fm_log "custom upscalers: ${_fm_n:-none}"
 fi
 
 unset -f _fm_log _fm_cyboman_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_stage
-unset _fm_n _fm_lockfd f n d api dll want
+unset _fm_n _fm_lockfd f n d api dll want k
 
 scb_guard_end
