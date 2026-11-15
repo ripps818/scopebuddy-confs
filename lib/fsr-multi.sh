@@ -222,7 +222,7 @@ Cancel starts the game now; the build keeps going in the background and HLX DLSS
 
 # Stage HelixSR's DLLs (newest unpacked version that has HLX FSR 4) into $FSRMULTI_SRC
 _fm_helixsr_stage() {
-    local d dir="" built k want cust
+    local d dir="" built k want cust st
     for d in $(find "$FSRMULTI_HX_ROOT" -mindepth 1 -maxdepth 1 -type d -name 'v*' -printf '%f\n' 2>/dev/null | sort -rV); do
         [ -f "$FSRMULTI_HX_ROOT/$d/HLX-FSR4/amd_fidelityfx_upscaler_dx12.dll" ] && { dir="$FSRMULTI_HX_ROOT/$d"; break; }
     done
@@ -242,11 +242,17 @@ _fm_helixsr_stage() {
         cmp -s "$cust/HLX FSR 4/ffx_vk/amd_fidelityfx_upscaler_vk.dll" "$FSRMULTI_SRC/ffxvk-hlx-fsr4.dll" 2>/dev/null \
             || cp -f --reflink=auto "$cust/HLX FSR 4/ffx_vk/amd_fidelityfx_upscaler_vk.dll" "$FSRMULTI_SRC/ffxvk-hlx-fsr4.dll"
     fi
-    # built = differs from the helixsr.dll the ZIP shipped (its hash is in the release's SHA256SUMS)
-    built=0
-    if [ -f "$dir/HelixSR/helixsr.dll" ] && [ -f "$dir/.SHA256SUMS" ]; then
-        want=$(awk '$2=="HelixSR/helixsr.dll"{print $1}' "$dir/.SHA256SUMS")
-        [ -n "$want" ] && [ "$(scb_sha "$dir/HelixSR/helixsr.dll")" != "$want" ] && built=1
+    # built? HelixSR's own setup knows ("network=1 fg=0 hlx=1 k=0"; plain python, no numpy needed). Release 3.3.0's
+    # SHA256SUMS only lists the downloads, not the DLL inside the zip, so the old hash comparison never matched.
+    # Fallback without python: the unbuilt DLL in the zip is about 13 MB, a built one about 44 MB.
+    built=0; st=""
+    if [ -f "$dir/HelixSR/helixsr.dll" ]; then
+        st=$(scb_host python3 -I "$dir/setup/helixsr_setup.py" "$dir/HelixSR" --status 2>/dev/null)
+        case "$st" in
+            *network=1*) built=1 ;;
+            *network=0*) ;;
+            *) [ "$(stat -c %s "$dir/HelixSR/helixsr.dll" 2>/dev/null || echo 0)" -gt 30000000 ] && built=1 ;;
+        esac
     fi
     if [ "$built" = 1 ]; then
         cmp -s "$dir/HelixSR/helixsr.dll" "$FSRMULTI_SRC/dlss-hlx-dlss.dll" 2>/dev/null \
