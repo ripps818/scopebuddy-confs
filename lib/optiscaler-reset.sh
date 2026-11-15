@@ -27,7 +27,7 @@ if [ "${SCB_NO_RESET:-0}" != 1 ] && [ -n "${STEAM_COMPAT_DATA_PATH:-}" ]; then
     rm -f "$_reset_umu"/OptiScaler/fsr-*.dll 2>/dev/null || true
     # their folders lose everything except *.ini and *.log (tuning and logs survive; a folder without its
     # DLL is not listed by OptiScaler, so the entry is gone anyway)
-    for _reset_f in "$SCB_DLLS"/fsr-multi/fsr-*.dll "$SCB_DLLS"/fsr-multi/dlss-*.dll; do
+    for _reset_f in "$SCB_DLLS"/fsr-multi/fsr-*.dll "$SCB_DLLS"/fsr-multi/ffxvk-*.dll "$SCB_DLLS"/fsr-multi/dlss-*.dll; do
         _reset_d=$(scb_fm_name "$_reset_f")
         _reset_f=${_reset_f##*/}; _reset_f=${_reset_f#fsr-}; _reset_f=${_reset_f#dlss-}   # raw name: folders of older versions
         for _reset_d in "$_reset_umu/OptiScaler/custom/$_reset_d" "$_reset_umu/OptiScaler/custom/${_reset_f%.dll}"; do

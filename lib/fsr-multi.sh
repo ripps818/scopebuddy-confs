@@ -15,7 +15,8 @@ FSRMULTI_DST="${STEAM_COMPAT_DATA_PATH:-}/pfx/drive_c/windows/system32/umu/OptiS
 FSRMULTI_TARGET="${FSR4_DLL_TARGET:-rx7000}"
 FSRMULTI_CYBOMAN="${FSRMULTI_CYBOMAN:-1}"
 FSRMULTI_HELIXSR="${FSRMULTI_HELIXSR:-1}"
-FSRMULTI_HX_BUILD="${FSRMULTI_HX_BUILD:-0}"
+FSRMULTI_HX_BUILD="${FSRMULTI_HX_BUILD:-1}"
+FSRMULTI_DITTOSR="${FSRMULTI_DITTOSR:-1}"
 FSRMULTI_HX_K="${FSRMULTI_HX_K:-1}"
 FSRMULTI_CHECK_HOURS="${FSRMULTI_CHECK_HOURS:-24}"
 FSRMULTI_HX_ROOT="${HELIXSR_ROOT:-$SCB_DLLS/helixsr}"
@@ -62,6 +63,42 @@ _fm_cyboman_update() {
         printf '%s %s\n' "$tag" "$FSRMULTI_TARGET" >"$FSRMULTI_SRC/cyboman.tag"; : >"$stamp"
         _fm_log "cyboman: installed $n builds from $tag ($FSRMULTI_TARGET, sha256 ok)"
     fi
+}
+
+# --- DittoSR (Vancete/DittoSR): newest release -> fsr-dittosr.dll (DX12), ffxvk-dittosr.dll (Vulkan) --------
+# The zip has no checksum file; GitHub's own sha256 of the asset is used.
+_fm_dittosr_update() {
+    local stamp="$FSRMULTI_SRC/.dittosr-check" info tag url sha tmp zip="DittoSR.zip"
+    scb_fresh "$stamp" "$FSRMULTI_CHECK_HOURS" && return 0
+    command -v python3 >/dev/null || { _fm_log "dittosr: needs python3 to look up the latest release"; return 1; }
+    info=$(scb_host curl -fsSL --connect-timeout 5 --max-time 15 \
+           "https://api.github.com/repos/Vancete/DittoSR/releases/latest" \
+         | scb_host python3 -I -c '
+import json, sys
+r = json.load(sys.stdin)
+a = next(x for x in r["assets"] if x["name"] == "DittoSR.zip")
+print(r["tag_name"], a["browser_download_url"], a["digest"].removeprefix("sha256:"))') \
+        || { _fm_log "dittosr: couldn't look up the latest release"; return 1; }
+    read -r tag url sha <<<"$info"
+    if [ "$(cat "$FSRMULTI_SRC/dittosr.tag" 2>/dev/null)" = "$tag" ]; then : >"$stamp"; return 0; fi
+    tmp=$(mktemp -d "$FSRMULTI_SRC/.dl.XXXXXX") || { _fm_log "dittosr: couldn't create a temp dir"; return 1; }
+    _fm_log "dittosr: downloading $tag"
+    if ! scb_fetch "$url" "$tmp/$zip"; then _fm_log "dittosr: download failed ($url)"; rm -rf "$tmp"; return 1; fi
+    if [ -z "$sha" ] || [ "$(scb_sha "$tmp/$zip")" != "$sha" ]; then
+        _fm_log "dittosr: checksum mismatch for $zip; not using it"; rm -rf "$tmp"; return 1
+    fi
+    scb_unzip_one "$tmp/$zip" DittoSR/build/amd_fidelityfx_dx12.dll "$tmp/dx12.dll" 2>/dev/null
+    scb_unzip_one "$tmp/$zip" DittoSR/build/amd_fidelityfx_vk.dll "$tmp/vk.dll" 2>/dev/null
+    scb_unzip_one "$tmp/$zip" DittoSR/dittosr.ini "$tmp/dittosr.ini" 2>/dev/null
+    if [ ! -s "$tmp/dx12.dll" ] || [ ! -s "$tmp/vk.dll" ]; then
+        _fm_log "dittosr: no DLLs in $zip (layout changed?)"; rm -rf "$tmp"; return 1
+    fi
+    mv -f "$tmp/dx12.dll" "$FSRMULTI_SRC/fsr-dittosr.dll" && mv -f "$tmp/vk.dll" "$FSRMULTI_SRC/ffxvk-dittosr.dll" || { rm -rf "$tmp"; return 1; }
+    if [ -s "$tmp/dittosr.ini" ]; then
+        cp -f "$tmp/dittosr.ini" "$FSRMULTI_SRC/fsr-dittosr.ini"; cp -f "$tmp/dittosr.ini" "$FSRMULTI_SRC/ffxvk-dittosr.ini"
+    fi
+    printf '%s\n' "$tag" >"$FSRMULTI_SRC/dittosr.tag"; : >"$stamp"; rm -rf "$tmp"
+    _fm_log "dittosr: installed $tag"
 }
 
 # --- HelixSR: newest release (pre-releases too) -> $FSRMULTI_HX_ROOT/<tag>, then staged here -------------
@@ -185,15 +222,23 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
         flock -w 900 "$_fm_lockfd"
     fi
     [ "$FSRMULTI_CYBOMAN" = 1 ] && _fm_cyboman_update
+    [ "$FSRMULTI_DITTOSR" = 1 ] && _fm_dittosr_update
     if [ "$FSRMULTI_HELIXSR" = 1 ]; then _fm_helixsr_update; _fm_helixsr_stage; fi
     [ -n "${_fm_lockfd:-}" ] && exec {_fm_lockfd}>&-
+    # your own dittosr.ini in the config dir always wins over the default one
+    for f in "$FSRMULTI_SRC"/fsr-dittosr.dll "$FSRMULTI_SRC"/ffxvk-dittosr.dll; do
+        if [ -f "$SCB_CONFIGDIR/dittosr.ini" ]; then cp -f "$SCB_CONFIGDIR/dittosr.ini" "${f%.dll}.uini"; else rm -f "${f%.dll}.uini"; fi
+    done
 
     # fsr-<name>.dll -> custom/<name>/ffx/, dlss-<name>.dll -> custom/<name>/dlss/ (+ dlss-<name>.ini beside it)
     _fm_n=""
-    for f in "$FSRMULTI_SRC"/fsr-*.dll "$FSRMULTI_SRC"/dlss-*.dll; do
+    for f in "$FSRMULTI_SRC"/fsr-*.dll "$FSRMULTI_SRC"/ffxvk-*.dll "$FSRMULTI_SRC"/dlss-*.dll; do
         [ -f "$f" ] || continue
         n=${f##*/}
+        ini=helixsr.ini
         case "$n" in
+            fsr-dittosr.dll) api=ffx; dll=amd_fidelityfx_dx12.dll; ini=dittosr.ini ;;
+            ffxvk-dittosr.dll) api=ffx_vk; dll=amd_fidelityfx_vk.dll; ini=dittosr.ini ;;
             fsr-*) api=ffx; dll=amd_fidelityfx_upscaler_dx12.dll ;;
             *) api=dlss; dll=helixsr.dll ;;
         esac
@@ -203,16 +248,16 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
         cmp -s "$f" "$d/$dll" 2>/dev/null || cp -f --reflink=auto "$f" "$d/$dll" 2>/dev/null || true
         # ini: yours in the config dir always wins; the build's default is only written when the prefix has none
         # (the reset keeps *.ini, so edits made in the prefix survive)
-        if [ -f "${f%.dll}.uini" ]; then cp -f "${f%.dll}.uini" "$d/helixsr.ini" 2>/dev/null
-        elif [ -f "${f%.dll}.ini" ] && [ ! -f "$d/helixsr.ini" ]; then cp -f "${f%.dll}.ini" "$d/helixsr.ini" 2>/dev/null; fi
+        if [ -f "${f%.dll}.uini" ]; then cp -f "${f%.dll}.uini" "$d/$ini" 2>/dev/null
+        elif [ -f "${f%.dll}.ini" ] && [ ! -f "$d/$ini" ]; then cp -f "${f%.dll}.ini" "$d/$ini" 2>/dev/null; fi
         [ -f "${f%.dll}.pak" ] && { cmp -s "${f%.dll}.pak" "$d/helixsr_modelk_kernels.pak" 2>/dev/null || cp -f --reflink=auto "${f%.dll}.pak" "$d/helixsr_modelk_kernels.pak" 2>/dev/null; }
         [ -f "${f%.dll}.bin" ] && { cmp -s "${f%.dll}.bin" "$d/helixsr_modelk_weights.bin" 2>/dev/null || cp -f --reflink=auto "${f%.dll}.bin" "$d/helixsr_modelk_weights.bin" 2>/dev/null; }
-        _fm_n+="${_fm_n:+ }$n"
+        case " $_fm_n " in *" $n "*) ;; *) _fm_n+="${_fm_n:+ }$n" ;; esac
     done
     _fm_log "custom upscalers: ${_fm_n:-none}"
 fi
 
-unset -f _fm_log _fm_cyboman_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_stage
-unset _fm_n _fm_lockfd f n d api dll want k
+unset -f _fm_log _fm_cyboman_update _fm_dittosr_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_stage
+unset _fm_n _fm_lockfd f n d api dll ini want k
 
 scb_guard_end

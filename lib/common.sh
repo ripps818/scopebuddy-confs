@@ -177,7 +177,7 @@ scb_umu_start() {   # build-dir seconds logfunc label [hook-function, run once w
 # fsr-multi: staged file name (fsr-<key>.dll / dlss-<key>.dll) -> name shown in OptiScaler's upscaler
 # list (OptiScaler uses the custom/ folder name as is).
 scb_fm_name() {
-    local k=${1##*/}; k=${k#fsr-}; k=${k#dlss-}; k=${k%.dll}
+    local k=${1##*/}; k=${k#fsr-}; k=${k#ffxvk-}; k=${k#dlss-}; k=${k%.dll}
     case "$k" in
         cyboman-exact) printf 'Cyboman Exact' ;;
         cyboman-lossy) printf 'Cyboman Lossy' ;;
@@ -186,6 +186,7 @@ scb_fm_name() {
         hlx-fsr4) printf 'HLX FSR 4' ;;
         hlx-dlss) printf 'HLX DLSS' ;;
         hlx-dlss-k) printf 'HLX DLSS K' ;;
+        dittosr) printf 'DittoSR' ;;
         *) printf '%s' "$k" ;;
     esac
 }

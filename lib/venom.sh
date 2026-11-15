@@ -104,7 +104,7 @@ case "$VENOM_MODE" in
             # (nothing selected; pick them in OptiScaler's menu). Proton's OptiScaler is on by now.
             if [ "$VENOM_BUNDLE" = 1 ]; then
                 source "${BASH_SOURCE[0]%/*}/fsr-multi.sh" || _vn_log "the fsr-multi add-ons failed (see fsr-multi.log)"
-                ANR_SELECT=0 source "${BASH_SOURCE[0]%/*}/anr.sh" || _vn_log "the ANR add-on failed (see anr.log)"
+                ANR_SELECT="${ANR_SELECT:-0}" source "${BASH_SOURCE[0]%/*}/anr.sh" || _vn_log "the ANR add-on failed (see anr.log)"
             fi
             mkdir -p "$VENOM_ROOT"
             if command -v flock >/dev/null && exec {_vn_lockfd}>"$VENOM_ROOT/.lock"; then
