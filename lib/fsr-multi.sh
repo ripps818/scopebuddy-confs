@@ -152,9 +152,9 @@ _fm_helixsr_build() {   # dir
     local dir="$1" lock="$1/.fsrmulti-build" nv tmpdll kflag=""
     [ "$FSRMULTI_HX_K" = 1 ] && kflag=--preset-k      # also build Preset K (many more minutes)
     [ "$FSRMULTI_HX_BUILD" = 1 ] || return 0
-    pgrep -f "$dir/setup/helixsr_setup.py" >/dev/null 2>&1 && return 0
+    if pgrep -f "$dir/setup/helixsr_setup.py" >/dev/null 2>&1; then _fm_log "hlx-dlss: the build is still running (log: $dir/fsr-multi-build.log)"; return 0; fi
     [ -d "$lock" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +120 2>/dev/null)" ] && rmdir "$lock" 2>/dev/null
-    mkdir "$lock" 2>/dev/null || return 0
+    mkdir "$lock" 2>/dev/null || { _fm_log "hlx-dlss: a build was started less than 2 hours ago (log: $dir/fsr-multi-build.log; delete $lock if it died)"; return 0; }
     nv=$(ls -1 "$HOME"/.cache/protonfixes/upscalers/dlss_v310.7.0.0_*.xz 2>/dev/null | head -n1)
     if [ -z "$nv" ] || ! command -v xz >/dev/null; then
         rmdir "$lock"; _fm_log "hlx-dlss: no cached DLSS 310.7.0.0 (or no xz); run $dir/helixsr-setup.sh by hand"; return 0
@@ -165,8 +165,13 @@ _fm_helixsr_build() {   # dir
     fi
     _fm_log "hlx-dlss: building the network in the background (log: $dir/fsr-multi-build.log)"
     command -v notify-send >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && scb_host notify-send -a ScopeBuddy -t 8000 "Building HLX DLSS" "Running in the background for several minutes; HLX DLSS shows up on a later launch." 2>/dev/null
-    ( cd "$dir" && scb_host nice -n 10 setsid ./helixsr-setup.sh --no-fg ${kflag:+"$kflag"} --dlss "$tmpdll" </dev/null >"$dir/fsr-multi-build.log" 2>&1
-      rm -f "$tmpdll"; rmdir "$lock" 2>/dev/null ) >/dev/null 2>&1 &
+    # the whole job runs in its own session, so it outlives the game and Steam's process cleanup; it logs how it ended
+    scb_host setsid nice -n 10 bash -c '
+        cd "$1" || exit 1
+        ./helixsr-setup.sh --no-fg ${5:+"$5"} --dlss "$2" </dev/null >"$1/fsr-multi-build.log" 2>&1; rc=$?
+        rm -f "$2"; rmdir "$3" 2>/dev/null
+        printf "%s [fsr-multi] build finished, exit %s (log: %s)\n" "$(date "+%F %T")" "$rc" "$1/fsr-multi-build.log" >>"$4"' \
+        _ "$dir" "$tmpdll" "$lock" "$FSRMULTI_LOG" "$kflag" </dev/null >/dev/null 2>&1 &
     disown 2>/dev/null || true
 }
 
@@ -206,7 +211,7 @@ _fm_helixsr_stage() {
         else rm -f "$FSRMULTI_SRC/dlss-hlx-dlss.uini"; fi
     else
         rm -f "$FSRMULTI_SRC/dlss-hlx-dlss.dll" "$FSRMULTI_SRC/dlss-hlx-dlss.ini" "$FSRMULTI_SRC/dlss-hlx-dlss.uini"
-        _fm_log "hlx-dlss not built yet: run $dir/helixsr-setup.sh by hand (FSRMULTI_HX_BUILD=1 to automate)"
+        _fm_log "hlx-dlss not built yet (a background build starts when FSRMULTI_HX_BUILD=1; by hand: $dir/helixsr-setup.sh)"
     fi
     # Preset K (HelixSR/k/): its own DLL plus a kernel pack and weights; only there once the setup built it
     k="$dir/HelixSR/k"
