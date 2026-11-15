@@ -268,6 +268,12 @@ _fm_helixsr_stage() {
     fi
     # Preset K (HelixSR/k/): its own DLL plus a kernel pack and weights; only there once the setup built it
     k="$dir/HelixSR/k"
+    # wherever the setup left Preset K (its kernel pack sits next to the other three files)
+    [ -s "$k/helixsr_modelk_kernels.pak" ] || {
+        k=$(find "$dir" -maxdepth 3 -name helixsr_modelk_kernels.pak -printf '%h\n' 2>/dev/null | head -n1)
+        [ -n "$k" ] && _fm_log "hlx-dlss-k: Preset K found in $k (not in the usual HelixSR/k)"
+        k=${k:-$dir/HelixSR/k}
+    }
     if [ "$FSRMULTI_HX_K" = 1 ] && [ -s "$k/helixsr.dll" ] && [ -s "$k/helixsr_modelk_kernels.pak" ] && [ -s "$k/helixsr_modelk_weights.bin" ]; then
         cmp -s "$k/helixsr.dll" "$FSRMULTI_SRC/dlss-hlx-dlss-k.dll" 2>/dev/null \
             || cp -f --reflink=auto "$k/helixsr.dll" "$FSRMULTI_SRC/dlss-hlx-dlss-k.dll"
