@@ -50,6 +50,13 @@ opti_config Log.LogToFile=true Log.LogLevel=1
 | `FrameGen.FGInput` | `nofg` | `lib/mako.sh` (`mako.conf`) | Same purpose: no FG input. Written after other confs, so it overrides ANR's `nvngxfg`. |
 | `FrameGen.FGOutput` | `nofg` | `lib/mako.sh` (`mako.conf`) | Same purpose: no FG output. It also overrides MFG Unlocker's `XeFG`, so don't combine those two. |
 
+## Changes made in OptiScaler's own menu
+
+You don't need `opti_config` for settings you change in the menu: with Save INI they are remembered per game in
+`~/.config/scopebuddy/optiscaler-saved/<appid>.cfg` and put back on the next launch (Proton replaces
+`OptiScaler.ini` with a stock one whenever it reinstalls OptiScaler). If a conf's `opti_config` value for a key
+changed since you saved it, the conf wins. Turn it off with `SCB_KEEP_OPTI_INI=0`.
+
 ## Not through `PROTON_OPTISCALER_CONFIG`
 
 - `PROTON_OPTISCALER_NAME` (set by `venom.conf` and `opennr.conf` when their `*_PROXY` isn't `dxgi.dll`) is a

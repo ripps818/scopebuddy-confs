@@ -21,7 +21,7 @@ for m in mfg-unlocker=mfg-unlocker optipatcher=optipatcher fsr-multi=fsr-multi h
 done
 
 mkdir -p "$cfg/lib"
-cp -f "$here"/lib/*.sh "$cfg/lib/"
+cp -f "$here"/lib/*.sh "$here"/lib/*.py "$cfg/lib/"
 for f in helixsr optiscaler-reset hdr dualsense dualsense-ge gamemode afmf nvapi reflex optiscaler-log optipatcher; do
     [ -e "$cfg/$f.conf" ] && echo "NOTE: $cfg/$f.conf is obsolete; remove it once no game sources it"
 done

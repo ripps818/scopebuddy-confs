@@ -45,7 +45,7 @@ _fs_update() {
     for f in $FSR4SDK_FILES; do mv -f "$tmp/$f" "$FSR4SDK_ROOT/$f"; done
     printf '%s\n' "$sha" >"$FSR4SDK_ROOT/SHA"; : >"$stamp"; rm -rf "$tmp"
     _fs_log "installed the SDK DLLs (${sha:0:7})"
-    scb_guard_end
+scb_guard_end
 }
 
 # Cleanup: set FSR4SDK_CLEANUP=1 above the source line for one launch to remove the files
@@ -90,3 +90,4 @@ case "${PROTON_OPTISCALER_CONFIG:-}" in
 esac
 unset -f _fs_update _fs_log
 unset _fs_lockfd
+scb_opti_ini_watch   # keep the changes saved in OptiScaler's menu (lib/common.sh)

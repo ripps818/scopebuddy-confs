@@ -126,4 +126,5 @@ esac
 unset -f _vn_log _vn_lookup _vn_update _vn_latest
 unset _vn_gd _vn_tag _vn_lockfd
 
+scb_opti_ini_watch   # keep the changes saved in OptiScaler's menu (lib/common.sh)
 scb_guard_end

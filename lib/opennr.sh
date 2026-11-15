@@ -104,4 +104,5 @@ esac
 unset -f _on_log _on_update _on_latest _on_ini
 unset _on_gd _on_tag _on_lockfd _on_b SCB_UMU_EXTRA
 
+scb_opti_ini_watch   # keep the changes saved in OptiScaler's menu (lib/common.sh)
 scb_guard_end

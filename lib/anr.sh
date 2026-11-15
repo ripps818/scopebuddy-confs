@@ -97,3 +97,4 @@ esac
 fi
 unset -f _anr_update _anr_install _anr_log
 unset _anr_lockfd
+scb_opti_ini_watch   # keep the changes saved in OptiScaler's menu (lib/common.sh)

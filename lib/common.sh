@@ -191,3 +191,49 @@ scb_fm_name() {
         *) printf '%s' "$k" ;;
     esac
 }
+
+# --- keep OptiScaler's own menu changes -----------------------------------------------------------------
+# Proton puts a stock OptiScaler.ini back whenever it reinstalls OptiScaler (every launch when a conf swapped
+# its files: Venom, OpenNR, fsrsdk), so "Save INI" in the menu used to be lost. This background watcher
+# (lib/optiscaler-ini.py) waits for wine, puts your saved changes back into the fresh ini, and notes every later
+# change you save in the menu, per game, in $SCB_CONFIGDIR/optiscaler-saved/<appid>.cfg (edit or delete freely).
+# A key a conf changed since your last save keeps the conf's value. SCB_KEEP_OPTI_INI=0 turns it off.
+scb_opti_ini_watch() {
+    [ "${SCB_KEEP_OPTI_INI:-1}" = 1 ] && [ -z "${_SCB_INI_WATCH:-}" ] && scb_opti_on \
+        && [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && command -v python3 >/dev/null 2>&1 || return 0
+    export _SCB_INI_WATCH=1
+    local appid="${SteamAppId:-${SCB_APPID:-${STEAM_COMPAT_DATA_PATH##*/}}}"
+    local store="${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/optiscaler-saved"
+    local lib="${BASH_SOURCE[0]%/*}" log="${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/optiscaler-ini.log"
+    mkdir -p "$store" 2>/dev/null || return 0
+    (
+        umu="$STEAM_COMPAT_DATA_PATH/pfx/drive_c/windows/system32/umu"
+        py() { scb_host python3 -I "$lib/optiscaler-ini.py" "$@"; }
+        say() { scb_log "$log" optiscaler-ini "$*"; }
+        w=0; while ! pgrep -x wineserver >/dev/null && [ "$w" -lt 300 ]; do w=$((w + 1)); sleep 0.2; done
+        pgrep -x wineserver >/dev/null || exit 0
+        ini=$(find "$umu" -maxdepth 2 -name OptiScaler.ini -printf '%d %p\n' 2>/dev/null | sort -n | head -n1 | cut -d' ' -f2-)
+        [ -n "$ini" ] || { say "no OptiScaler.ini under $umu"; exit 0; }
+        cfg="$store/$appid.cfg"; base="$store/$appid.base"; snap="$store/$appid.snap"
+        # base = the ini as Proton and the confs made it, before any restore (a saved key is only put back while
+        # the fresh ini still has this value, so a conf that changed it since keeps its value); snap = after the
+        # restore, what the menu's changes are compared with
+        py snapshot "$ini" "$base.new" 2>/dev/null || exit 0
+        if [ -f "$cfg" ] && [ -f "$base" ]; then
+            n=$(py restore "$ini" "$cfg" "$base" 2>/dev/null); [ "${n:-0}" -gt 0 ] && say "put $n saved setting(s) back into $ini"
+        fi
+        mv -f "$base.new" "$base"
+        py snapshot "$ini" "$snap" 2>/dev/null
+        last=$(stat -c %Y "$ini" 2>/dev/null)
+        while pgrep -x wineserver >/dev/null; do
+            sleep 1
+            now=$(stat -c %Y "$ini" 2>/dev/null)
+            if [ -n "$now" ] && [ "$now" != "$last" ]; then
+                n=$(py save "$ini" "$snap" "$cfg" 2>/dev/null); [ "${n:-0}" -gt 0 ] && say "saved $n changed setting(s) to $cfg"
+                py snapshot "$ini" "$snap" 2>/dev/null
+                last=$now
+            fi
+        done
+    ) </dev/null >/dev/null 2>&1 &
+    disown 2>/dev/null || true
+}
