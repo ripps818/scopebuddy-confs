@@ -16,6 +16,7 @@ FSRMULTI_TARGET="${FSR4_DLL_TARGET:-rx7000}"
 FSRMULTI_CYBOMAN="${FSRMULTI_CYBOMAN:-1}"
 FSRMULTI_HELIXSR="${FSRMULTI_HELIXSR:-1}"
 FSRMULTI_HX_BUILD="${FSRMULTI_HX_BUILD:-1}"
+FSRMULTI_HX_WAIT="${FSRMULTI_HX_WAIT:-1}"   # 1: hold the game start with a window (with Cancel) while the HLX build runs
 FSRMULTI_DITTOSR="${FSRMULTI_DITTOSR:-1}"
 FSRMULTI_HX_K="${FSRMULTI_HX_K:-1}"
 FSRMULTI_CHECK_HOURS="${FSRMULTI_CHECK_HOURS:-24}"
@@ -144,6 +145,12 @@ print(r["tag_name"], a[z], a["SHA256SUMS.txt"])') \
     fi
 }
 
+# Is a build of this HelixSR folder running (or just started)?
+_fm_hx_alive() {   # dir
+    pgrep -f "$1/helixsr-setup.sh" >/dev/null 2>&1 || pgrep -f "$1/setup/helixsr_setup.py" >/dev/null 2>&1 \
+        || { [ -d "$1/.fsrmulti-build" ] && [ -z "$(find "$1/.fsrmulti-build" -maxdepth 0 -mmin +0.4 2>/dev/null)" ]; }
+}
+
 # Build HLX DLSS's network in the background (once per HelixSR version), from the DLSS 310.7.0 DLL that
 # Proton-CachyOS already cached in ~/.cache/protonfixes/upscalers (so no NVIDIA download or prompt). Runs
 # helixsr-setup.sh --no-fg with stdin closed: every other question is answered no, so it installs into no
@@ -152,9 +159,17 @@ _fm_helixsr_build() {   # dir
     local dir="$1" lock="$1/.fsrmulti-build" nv tmpdll kflag=""
     [ "$FSRMULTI_HX_K" = 1 ] && kflag=--preset-k      # also build Preset K (many more minutes)
     [ "$FSRMULTI_HX_BUILD" = 1 ] || return 0
-    if pgrep -f "$dir/setup/helixsr_setup.py" >/dev/null 2>&1; then _fm_log "hlx-dlss: the build is still running (log: $dir/fsr-multi-build.log)"; return 0; fi
-    [ -d "$lock" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +120 2>/dev/null)" ] && rmdir "$lock" 2>/dev/null
-    mkdir "$lock" 2>/dev/null || { _fm_log "hlx-dlss: a build was started less than 2 hours ago (log: $dir/fsr-multi-build.log; delete $lock if it died)"; return 0; }
+    if _fm_hx_alive "$dir"; then
+        _fm_log "hlx-dlss: the build is still running (log: $dir/fsr-multi-build.log)"; _FM_HX_WAIT="$dir"; return 0
+    fi
+    # a build that ended in the last 6 hours isn't started again (a build that fails would otherwise hold every launch)
+    if [ -f "$dir/.fsrmulti-build.done" ] && [ -n "$(find "$dir/.fsrmulti-build.done" -mmin -360 2>/dev/null)" ]; then
+        _fm_log "hlx-dlss: the last build ended with exit $(cat "$dir/.fsrmulti-build.done") less than 6 hours ago (log: $dir/fsr-multi-build.log); not retrying yet, delete $dir/.fsrmulti-build.done to retry"
+        return 0
+    fi
+    # a lock without a running build is left over from one that died; a few seconds of grace for one just started
+    if [ -d "$lock" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +0.4 2>/dev/null)" ]; then rmdir "$lock" 2>/dev/null; fi
+    mkdir "$lock" 2>/dev/null || { _FM_HX_WAIT="$dir"; return 0; }
     nv=$(ls -1 "$HOME"/.cache/protonfixes/upscalers/dlss_v310.7.0.0_*.xz 2>/dev/null | head -n1)
     if [ -z "$nv" ] || ! command -v xz >/dev/null; then
         rmdir "$lock"; _fm_log "hlx-dlss: no cached DLSS 310.7.0.0 (or no xz); run $dir/helixsr-setup.sh by hand"; return 0
@@ -168,9 +183,10 @@ _fm_helixsr_build() {   # dir
     # The job must outlive the game: Steam (or systemd, for the game's scope) cleans up everything the launch
     # started, even setsid'd processes, which is how an earlier build died halfway. So it goes into its own
     # transient user unit (systemd-run); without systemd it falls back to a new session. It logs how it ended.
+    rm -f "$dir/.fsrmulti-build.done"; _FM_HX_WAIT="$dir"
     local job='cd "$1" || exit 1
         ./helixsr-setup.sh --no-fg ${5:+"$5"} --dlss "$2" </dev/null >"$1/fsr-multi-build.log" 2>&1; rc=$?
-        rm -f "$2"; rmdir "$3" 2>/dev/null
+        rm -f "$2"; printf "%s" "$rc" >"$1/.fsrmulti-build.done"; rmdir "$3" 2>/dev/null
         printf "%s [fsr-multi] build finished, exit %s (log: %s)\n" "$(date "+%F %T")" "$rc" "$1/fsr-multi-build.log" >>"$4"'
     if command -v systemd-run >/dev/null 2>&1 \
        && scb_host systemd-run --user --quiet --collect --description="ScopeBuddy: HLX DLSS build" -p Nice=10 \
@@ -181,6 +197,27 @@ _fm_helixsr_build() {   # dir
         scb_host setsid nice -n 10 bash -c "$job" _ "$dir" "$tmpdll" "$lock" "$FSRMULTI_LOG" "$kflag" </dev/null >/dev/null 2>&1 &
     fi
     disown 2>/dev/null || true
+}
+
+# Hold the game start while the HLX build runs, with a window that has a Cancel button: Cancel (or no window
+# tool / display) lets the game start now and the build carries on in the background (it resumes from its cache).
+_fm_helixsr_wait() {   # dir
+    local dir="$1" done="$1/.fsrmulti-build.done" tool="" t0=$SECONDS rc
+    [ -n "$1" ] || return 0
+    [ "$FSRMULTI_HX_WAIT" = 1 ] && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] || return 0
+    for tool in zenity yad; do command -v "$tool" >/dev/null 2>&1 && break; tool=""; done
+    [ -n "$tool" ] || { _fm_log "hlx-dlss: no zenity/yad to show the build window; the game starts now, the build goes on in the background"; return 0; }
+    local text="Building HLX DLSS (and Preset K) for the first time. This takes several minutes.
+Cancel starts the game now; the build keeps going in the background and HLX DLSS shows up on a later launch."
+    local extra=(); [ "$tool" = yad ] && extra=(--button="Start the game now:1")
+    { while [ ! -f "$done" ] && _fm_hx_alive "$dir"; do
+          echo "# $text"; echo "# Elapsed: $(( (SECONDS - t0) / 60 )) min $(( (SECONDS - t0) % 60 )) s"; sleep 2
+      done; echo 100; } | scb_host "$tool" --progress --pulsate --auto-close --title="ScopeBuddy: building HLX DLSS" --width=520 \
+            --text="$text" "${extra[@]}" 2>/dev/null
+    rc=${PIPESTATUS[1]}
+    if [ -f "$done" ]; then _fm_log "hlx-dlss: the build finished (exit $(cat "$done" 2>/dev/null)) after $((SECONDS - t0))s"
+    elif [ "$rc" != 0 ]; then _fm_log "hlx-dlss: build window cancelled; the game starts now, the build goes on in the background"
+    else _fm_log "hlx-dlss: the build stopped without finishing (see $dir/fsr-multi-build.log)"; fi
 }
 
 # Stage HelixSR's DLLs (newest unpacked version that has HLX FSR 4) into $FSRMULTI_SRC
@@ -238,7 +275,7 @@ _fm_helixsr_stage() {
         [ "$FSRMULTI_HX_K" = 1 ] && _fm_log "hlx-dlss-k (Preset K) not built yet: run $dir/helixsr-setup.sh --preset-k by hand"
     fi
     # build what is missing (needs the network, or Preset K, not yet there)
-    if [ "$built" = 0 ] || { [ "$FSRMULTI_HX_K" = 1 ] && [ ! -f "$FSRMULTI_SRC/dlss-hlx-dlss-k.dll" ]; }; then
+    if [ -z "${_FM_NOBUILD:-}" ] && { [ "$built" = 0 ] || { [ "$FSRMULTI_HX_K" = 1 ] && [ ! -f "$FSRMULTI_SRC/dlss-hlx-dlss-k.dll" ]; }; }; then
         _fm_helixsr_build "$dir"
     fi
 }
@@ -252,6 +289,11 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
     [ "$FSRMULTI_DITTOSR" = 1 ] && _fm_dittosr_update
     if [ "$FSRMULTI_HELIXSR" = 1 ]; then _fm_helixsr_update; _fm_helixsr_stage; fi
     [ -n "${_fm_lockfd:-}" ] && exec {_fm_lockfd}>&-
+    # a build is running (started now or earlier): hold the game with a window that can be cancelled, then pick up the result
+    if [ -n "${_FM_HX_WAIT:-}" ]; then
+        _fm_helixsr_wait "$_FM_HX_WAIT"
+        [ -f "$_FM_HX_WAIT/.fsrmulti-build.done" ] && _FM_NOBUILD=1 _fm_helixsr_stage
+    fi
     # your own dittosr.ini in the config dir always wins over the default one
     for f in "$FSRMULTI_SRC"/fsr-dittosr.dll "$FSRMULTI_SRC"/ffxvk-dittosr.dll; do
         if [ -f "$SCB_CONFIGDIR/dittosr.ini" ]; then cp -f "$SCB_CONFIGDIR/dittosr.ini" "${f%.dll}.uini"; else rm -f "${f%.dll}.uini"; fi
@@ -286,7 +328,7 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
     _fm_log "custom upscalers: ${_fm_n:-none}"
 fi
 
-unset -f _fm_log _fm_cyboman_update _fm_dittosr_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_stage
-unset _fm_n _fm_lockfd f n d api dll ini want k cust
+unset -f _fm_log _fm_cyboman_update _fm_dittosr_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_wait _fm_hx_alive _fm_helixsr_stage
+unset _FM_HX_WAIT _FM_NOBUILD _fm_n _fm_lockfd f n d api dll ini want k cust
 
 scb_guard_end
