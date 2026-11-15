@@ -4,6 +4,9 @@ source "$_scb_lib/common.sh"
 source "$_scb_lib/cyboman-release.sh"
 unset _scb_lib
 
+# low latency layer on unless you set LOW_LATENCY_LAYER yourself (0 turns it off)
+export LOW_LATENCY_LAYER="${LOW_LATENCY_LAYER:-1}"
+
 # ScopeBuddy sources this with `set -eo pipefail`; don't let a failure here abort the launch.
 scb_guard_begin
 
