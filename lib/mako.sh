@@ -13,7 +13,7 @@ MAKO_LOG="${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/mako.log"
 _mk_log() { scb_log "$MAKO_LOG" mako "$*"; }
 
 if [ ! -x "$MAKO_LAUNCH" ]; then
-    _mk_log "mako-launch not found at $MAKO_LAUNCH: install the MAKO Renderer (see mako.conf); nothing done"
+    _mk_log "mako-launch not found at $MAKO_LAUNCH: MAKO is not installed (mako.conf installs nothing); install the Renderer first, see mako.conf; nothing done"
 else
     # OptiScaler and Venom read the same keys (Proton writes PROTON_OPTISCALER_CONFIG into OptiScaler.ini).
     # Later opti_config values win, so source mako.conf after the other confs.
