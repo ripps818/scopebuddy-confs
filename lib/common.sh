@@ -123,6 +123,15 @@ scb_opti_on() {
     case "${PROTON_USE_OPTISCALER:-}" in ""|0|false|no|off) return 1 ;; *) return 0 ;; esac
 }
 
+# Install/update OptiPatcher once per launch. Called by scb.conf and by every OptiScaler conf's lib, because the
+# game conf often sets PROTON_USE_OPTISCALER only after scb.conf has run.
+scb_optipatcher() {
+    [ -n "${_SCB_OPTIPATCHER_DONE:-}" ] && return 0
+    scb_opti_on || return 0
+    _SCB_OPTIPATCHER_DONE=1
+    source "${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/lib/optipatcher.sh" || true
+}
+
 # Is the game's wine (the one for this Proton prefix) running? Not just any wineserver: HelixSR's shader build runs
 # its own wine in a throw-away prefix, and the waiting loops below must not mistake it for the game's.
 scb_wineserver_up() {

@@ -365,5 +365,6 @@ fi
 unset -f _fm_log _fm_cyboman_update _fm_dittosr_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_wait _fm_hx_alive _fm_helixsr_stage
 unset _FM_HX_WAIT _FM_NOBUILD _FM_HX_KONLY _fm_n _fm_lockfd f n d api dll ini want k cust
 
+scb_optipatcher
 scb_opti_ini_watch   # keep the changes saved in OptiScaler's menu (lib/common.sh)
 scb_guard_end

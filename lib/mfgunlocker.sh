@@ -74,7 +74,10 @@ elif [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ]
         rm -f "$MFGU_UMU/OptiScaler/plugins/MFGUnlocker.asi" 2>/dev/null || true
         if mkdir -p "$MFGU_PLUGINS" &&
             { cmp -s "$MFGU_DLL" "$MFGU_PLUGINS/MFGUnlocker.asi" 2>/dev/null || cp -f "$MFGU_DLL" "$MFGU_PLUGINS/MFGUnlocker.asi"; }; then
-            PROTON_OPTISCALER_CONFIG="${PROTON_OPTISCALER_CONFIG:+$PROTON_OPTISCALER_CONFIG;}Plugins.LoadAsiPlugins=true;Plugins.Path=c:\\windows\\system32\\umu\\plugins;FrameGen.FGOutput=XeFG"
+            PROTON_OPTISCALER_CONFIG="${PROTON_OPTISCALER_CONFIG:+$PROTON_OPTISCALER_CONFIG;}Plugins.LoadAsiPlugins=true;Plugins.Path=c:\\windows\\system32\\umu\\plugins"
+            case "${MFGUNLOCKER_FGOUTPUT:-}" in
+                XeFG|DLSSG) PROTON_OPTISCALER_CONFIG="$PROTON_OPTISCALER_CONFIG;FrameGen.FGOutput=$MFGUNLOCKER_FGOUTPUT" ;;
+            esac
             export PROTON_OPTISCALER_CONFIG
         else
             _mfgu_log "couldn't copy MFGUnlocker.asi into the prefix"
@@ -86,4 +89,5 @@ fi
 
 unset -f _mfgu_log _mfgu_resolve _mfgu_get
 
+scb_optipatcher
 scb_guard_end

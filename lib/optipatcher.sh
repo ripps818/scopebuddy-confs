@@ -1,5 +1,5 @@
 # lib/optipatcher.sh: OptiPatcher periodic update + prefix install.
-# Sourced by scb.conf when PROTON_USE_OPTISCALER is set. Nothing here may stop the game from
+# Sourced through scb_optipatcher (lib/common.sh) once per launch, when PROTON_USE_OPTISCALER is set. Nothing here may stop the game from
 # launching: ScopeBuddy runs configs under set -e, so every step that can fail is guarded.
 #
 # Per-game off switch (launch options, before scopebuddy): SCB_NO_OPTIPATCHER=1. It also removes a

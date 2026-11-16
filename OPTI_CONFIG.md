@@ -45,10 +45,10 @@ opti_config Log.LogToFile=true Log.LogLevel=1
 | `Hotfix.CreateD3D12DeviceForLuma` | `true` | `lib/luma.sh`, only with `LUMA_D3D12_DEVICE=1` | Delays ReShade and creates the D3D12 device first. Avoids warnings and crashes with Luma and some other ReShade mods. |
 | `FrameGen.FGInput` | `nvngxfg` | `lib/anr.sh` (`anr.conf`) | Selects the frame generation source: the game's DLSS FG hook, answered by a custom provider. |
 | `FrameGen.FGNvngxReplacement` | `Apex Neural Rendering FG` | `lib/anr.sh` (`anr.conf`) | Names the custom FG provider (the folder in `OptiScaler/custom/`) that replaces NVIDIA's FG. Needs an OptiScaler with this option. Skipped if already set. |
-| `FrameGen.FGOutput` | `XeFG` | `lib/mfgunlocker.sh` (`mfgunlocker.conf`) | Sends generated frames through XeSS frame generation, which MFG Unlocker extends to more multipliers. |
+| `FrameGen.FGOutput` | `XeFG` or `DLSSG` | `lib/mfgunlocker.sh` (`mfgunlocker.conf`) | Only when `MFGUNLOCKER_FGOUTPUT` is set. MFG Unlocker extends both outputs to more multipliers. |
 | `FrameGen.Enabled` | `false` | `lib/mako.sh` (`mako.conf`) | Turns OptiScaler/Venom frame generation off so MAKO's FG doesn't run on top of it. `MAKO_DISABLE_OPTI_FG=0` skips it. |
 | `FrameGen.FGInput` | `nofg` | `lib/mako.sh` (`mako.conf`) | Same purpose: no FG input. Written after other confs, so it overrides ANR's `nvngxfg`. |
-| `FrameGen.FGOutput` | `nofg` | `lib/mako.sh` (`mako.conf`) | Same purpose: no FG output. It also overrides MFG Unlocker's `XeFG`, so don't combine those two. |
+| `FrameGen.FGOutput` | `nofg` | `lib/mako.sh` (`mako.conf`) | Same purpose: no FG output. It also overrides MFG Unlocker's `FGOutput`, so don't combine those two. |
 
 ## Changes made in OptiScaler's own menu
 

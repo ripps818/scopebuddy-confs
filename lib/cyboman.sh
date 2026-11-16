@@ -378,5 +378,6 @@ unset -f _fsr4_repo_update _fsr4_list_remove _fsr4_log _fsr4_winpath _fsr4_has_s
 unset _fsr4_appid _fsr4_dir _fsr4_prebuilt _fsr4_own _fsr4_label \
       _fsr4_mode _fsr4_marker _fsr4_auto _fsr4_dll_path _fsr4_winp _fsr4_lockfd
 
+scb_optipatcher
 scb_opti_ini_watch   # keep the changes saved in OptiScaler's menu (lib/common.sh)
 scb_guard_end
