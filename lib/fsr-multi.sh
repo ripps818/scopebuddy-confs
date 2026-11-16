@@ -211,7 +211,7 @@ _fm_helixsr_build() {   # dir
 # Hold the game start while the HLX build runs, with a window that has a Cancel button: Cancel (or no window
 # tool / display) lets the game start now and the build carries on in the background (it resumes from its cache).
 _fm_helixsr_wait() {   # dir
-    local dir="$1" done="$1/.fsrmulti-build.done" tool="" t0=$SECONDS rc
+    local dir="$1" done="$1/.fsrmulti-build.done" tool="" t0=$SECONDS rc el tot dn pct
     [ -n "$1" ] || return 0
     [ "$FSRMULTI_HX_WAIT" = 1 ] && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] || return 0
     for tool in zenity yad; do command -v "$tool" >/dev/null 2>&1 && break; tool=""; done
@@ -219,9 +219,21 @@ _fm_helixsr_wait() {   # dir
     local text="Building HLX DLSS (and Preset K) for the first time. This takes several minutes.
 Cancel starts the game now; the build keeps going in the background and HLX DLSS shows up on a later launch."
     local extra=(); [ "$tool" = yad ] && extra=(--button="Start the game now:1")
+    local log="$dir/fsr-multi-build.log" mode=(--pulsate)
+    # Preset K alone (the network is built): the setup lists every shader ("... 'translated': True") and prints
+    # "<name> compiled|cached" for each, so a real percentage is possible
+    [ -n "${_FM_HX_KONLY:-}" ] && mode=()
     { while [ ! -f "$done" ] && _fm_hx_alive "$dir"; do
-          echo "# $text"; echo "# Elapsed: $(( (SECONDS - t0) / 60 )) min $(( (SECONDS - t0) % 60 )) s"; sleep 2
-      done; echo 100; } | scb_host "$tool" --progress --pulsate --auto-close --title="ScopeBuddy: building HLX DLSS" --width=520 \
+          el="Elapsed: $(( (SECONDS - t0) / 60 )) min $(( (SECONDS - t0) % 60 )) s"
+          if [ -n "${_FM_HX_KONLY:-}" ]; then
+              tot=$(grep -c "'translated'" "$log" 2>/dev/null); dn=$(grep -cE ' (compiled|cached)$' "$log" 2>/dev/null)
+              if [ "${tot:-0}" -gt 0 ]; then
+                  pct=$(( dn * 100 / tot )); [ "$pct" -gt 99 ] && pct=99
+                  echo "$pct"; echo "# $text"$'\n'"Shaders: $dn of $tot.  $el"
+              else echo "0"; echo "# $text"$'\n'"Preparing the shader compiler...  $el"; fi
+          else echo "# $text"$'\n'"$el"; fi
+          sleep 2
+      done; echo 100; } | scb_host "$tool" --progress "${mode[@]}" --auto-close --title="ScopeBuddy: building HLX DLSS" --width=520 \
             --text="$text" "${extra[@]}" 2>/dev/null
     rc=${PIPESTATUS[1]}
     if [ -f "$done" ]; then _fm_log "hlx-dlss: the build finished (exit $(cat "$done" 2>/dev/null)) after $((SECONDS - t0))s"
@@ -263,6 +275,7 @@ _fm_helixsr_stage() {
             *) [ "$(stat -c %s "$dir/HelixSR/helixsr.dll" 2>/dev/null || echo 0)" -gt 30000000 ] && built=1 ;;
         esac
     fi
+    if [ "$built" = 1 ]; then _FM_HX_KONLY=1; else _FM_HX_KONLY=""; fi   # network built: only Preset K is left, so the build window can show a percentage
     if [ "$built" = 1 ]; then
         cmp -s "$dir/HelixSR/helixsr.dll" "$FSRMULTI_SRC/dlss-hlx-dlss.dll" 2>/dev/null \
             || cp -f --reflink=auto "$dir/HelixSR/helixsr.dll" "$FSRMULTI_SRC/dlss-hlx-dlss.dll"
@@ -350,7 +363,7 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
 fi
 
 unset -f _fm_log _fm_cyboman_update _fm_dittosr_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_wait _fm_hx_alive _fm_helixsr_stage
-unset _FM_HX_WAIT _FM_NOBUILD _fm_n _fm_lockfd f n d api dll ini want k cust
+unset _FM_HX_WAIT _FM_NOBUILD _FM_HX_KONLY _fm_n _fm_lockfd f n d api dll ini want k cust
 
 scb_opti_ini_watch   # keep the changes saved in OptiScaler's menu (lib/common.sh)
 scb_guard_end

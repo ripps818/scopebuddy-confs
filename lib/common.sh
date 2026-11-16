@@ -123,6 +123,16 @@ scb_opti_on() {
     case "${PROTON_USE_OPTISCALER:-}" in ""|0|false|no|off) return 1 ;; *) return 0 ;; esac
 }
 
+# Is the game's wine (the one for this Proton prefix) running? Not just any wineserver: HelixSR's shader build runs
+# its own wine in a throw-away prefix, and the waiting loops below must not mistake it for the game's.
+scb_wineserver_up() {
+    local p pfx="WINEPREFIX=${STEAM_COMPAT_DATA_PATH:-}/pfx"
+    for p in $(pgrep -x wineserver 2>/dev/null); do
+        tr '\0' '\n' </proc/"$p"/environ 2>/dev/null | grep -qxF "$pfx" && return 0
+    done
+    return 1
+}
+
 # --- Replace Proton's OptiScaler (in the prefix) with another OptiScaler build -----------------
 # Nothing is written to the game folder. Proton puts its own OptiScaler in
 # <prefix>/drive_c/windows/system32/umu on every launch, after the confs ran, and md5-checks its files
@@ -159,7 +169,7 @@ scb_umu_start() {   # build-dir seconds logfunc label [hook-function, run once w
     "$log" "umu mode: syncing $label into $umu for up to ${secs}s (after wine starts; nothing goes in the game folder)"
     (
         n=0; w=0; swaps=0
-        while ! pgrep -x wineserver >/dev/null && [ "$w" -lt 300 ]; do w=$((w + 1)); sleep 0.2; done
+        while ! scb_wineserver_up && [ "$w" -lt 300 ]; do w=$((w + 1)); sleep 0.2; done
         while [ "$n" -lt $((secs * 5)) ]; do
             scb_umu_sync "$src" "$umu"
             if [ "$swaps" = 0 ] && [ -f "$umu/OptiScaler.dll" ] && cmp -s "$src/OptiScaler.dll" "$umu/OptiScaler.dll"; then
@@ -167,7 +177,7 @@ scb_umu_start() {   # build-dir seconds logfunc label [hook-function, run once w
                 [ -n "$hook" ] && "$hook" "$umu"
             fi
             # stop once wine exits so Steam doesn't wait on this loop after the game closes
-            pgrep -x wineserver >/dev/null || break
+            scb_wineserver_up || break
             n=$((n + 1)); sleep 0.2
         done
     ) </dev/null >/dev/null 2>&1 &
@@ -210,8 +220,8 @@ scb_opti_ini_watch() {
         umu="$STEAM_COMPAT_DATA_PATH/pfx/drive_c/windows/system32/umu"
         py() { scb_host python3 -I "$lib/optiscaler-ini.py" "$@"; }
         say() { scb_log "$log" optiscaler-ini "$*"; }
-        w=0; while ! pgrep -x wineserver >/dev/null && [ "$w" -lt 300 ]; do w=$((w + 1)); sleep 0.2; done
-        pgrep -x wineserver >/dev/null || exit 0
+        w=0; while ! scb_wineserver_up && [ "$w" -lt 300 ]; do w=$((w + 1)); sleep 0.2; done
+        scb_wineserver_up || exit 0
         ini=$(find "$umu" -maxdepth 2 -name OptiScaler.ini -printf '%d %p\n' 2>/dev/null | sort -n | head -n1 | cut -d' ' -f2-)
         [ -n "$ini" ] || { say "no OptiScaler.ini under $umu"; exit 0; }
         cfg="$store/$appid.cfg"; base="$store/$appid.base"; snap="$store/$appid.snap"
@@ -225,7 +235,7 @@ scb_opti_ini_watch() {
         mv -f "$base.new" "$base"
         py snapshot "$ini" "$snap" 2>/dev/null
         last=$(stat -c %Y "$ini" 2>/dev/null)
-        while pgrep -x wineserver >/dev/null; do
+        while scb_wineserver_up; do
             sleep 1
             now=$(stat -c %Y "$ini" 2>/dev/null)
             if [ -n "$now" ] && [ "$now" != "$last" ]; then
