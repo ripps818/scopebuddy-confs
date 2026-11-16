@@ -159,6 +159,13 @@ _fm_helixsr_build() {   # dir
     local dir="$1" lock="$1/.fsrmulti-build" nv tmpdll kflag=""
     [ "$FSRMULTI_HX_K" = 1 ] && kflag=--preset-k      # also build Preset K (many more minutes)
     [ "$FSRMULTI_HX_BUILD" = 1 ] || return 0
+    # HelixSR 3.3.0's setup script tests the status text "network=1 fg=0 hlx=1 k=0" with the pattern *k=1*, which also
+    # matches "networ-k=1": it always believes Preset K is built and never builds it (and prints "Preset K is ready").
+    # Fix the pattern in our downloaded copy; a build that was skipped because of it is allowed to run again.
+    if [ -f "$dir/helixsr-setup.sh" ] && grep -q '\*k=1\*)' "$dir/helixsr-setup.sh"; then
+        sed -i 's/\*k=1\*)/*" k=1"*)/g' "$dir/helixsr-setup.sh" \
+            && { rm -f "$dir/.fsrmulti-build.done"; _fm_log "hlx-dlss-k: fixed the 'k=1' check in HelixSR's helixsr-setup.sh (it matched network=1, so Preset K was never built)"; }
+    fi
     if _fm_hx_alive "$dir"; then
         _fm_log "hlx-dlss: the build is still running (log: $dir/fsr-multi-build.log)"; _FM_HX_WAIT="$dir"; return 0
     fi
