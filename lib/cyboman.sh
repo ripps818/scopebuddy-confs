@@ -312,7 +312,8 @@ case "$_fsr4_mode" in
         _fsr4_repo_update
         # The overrides only match AMD's original 4.1.1 DLL; make Proton supply it.
         export PROTON_FSR4_UPGRADE="${PROTON_FSR4_UPGRADE:-1}"
-        _fsr4_log "override mode: PROTON_FSR4_UPGRADE=$PROTON_FSR4_UPGRADE"
+        export PROTON_UPSCALER_UPGRADE="${PROTON_UPSCALER_UPGRADE:-1}"  # Wineland 20261117+
+        _fsr4_log "override mode: PROTON_FSR4_UPGRADE=$PROTON_FSR4_UPGRADE PROTON_UPSCALER_UPGRADE=$PROTON_UPSCALER_UPGRADE"
         _fsr4_prebuilt="$FSR4_REPO/prebuilt"
         _fsr4_own="$FSR4_REPO/override"
         if [ -n "${FSR4_OVERRIDE_DIR:-}" ]; then
