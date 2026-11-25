@@ -102,6 +102,7 @@ case "$VENOM_MODE" in
             [ "$VENOM_PROXY" != dxgi.dll ] && export PROTON_OPTISCALER_NAME="$VENOM_PROXY"
             # the add-ons: fsr-multi's upscalers and ANR's FG provider are put in OptiScaler's custom/ folder
             # (nothing selected; pick them in OptiScaler's menu). Proton's OptiScaler is on by now.
+            _SCB_UMU_LOADER=venom
             if [ "$VENOM_BUNDLE" = 1 ]; then
                 source "${BASH_SOURCE[0]%/*}/fsr-multi.sh" || _vn_log "the fsr-multi add-ons failed (see fsr-multi.log)"
                 ANR_SELECT="${ANR_SELECT:-0}" source "${BASH_SOURCE[0]%/*}/anr.sh" || _vn_log "the ANR add-on failed (see anr.log)"

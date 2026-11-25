@@ -78,6 +78,7 @@ case "$OPENNR_MODE" in
             _on_log "no Proton prefix (STEAM_COMPAT_DATA_PATH unset); nothing done"
         else
             scb_opti_on || export PROTON_USE_OPTISCALER=1   # Proton's OptiScaler is what gets replaced
+            _SCB_UMU_LOADER=opennr
             [ "$OPENNR_PROXY" != dxgi.dll ] && export PROTON_OPTISCALER_NAME="$OPENNR_PROXY"
             mkdir -p "$OPENNR_ROOT/backend"
             if command -v flock >/dev/null && exec {_on_lockfd}>"$OPENNR_ROOT/.lock"; then

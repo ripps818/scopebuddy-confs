@@ -235,6 +235,61 @@ scb_umu_start() {   # build-dir seconds logfunc label [hook-function, run once w
     disown 2>/dev/null || true
 }
 
+# Put the newest official OptiScaler nightly (optiscaler/OptiScaler-nightly) over Proton's own OptiScaler in the
+# prefix, so a Proton whose built-in OptiScaler is the stable one (PROTON_USE_OPTISCALER=1) still gets the nightly
+# features (custom/ upscalers, OptiScaler 10 layout) without PROTON_USE_OPTISCALER=nightly. Same "umu mode" swap as
+# Venom/OpenNR (nothing goes in the game folder). logfunc: function that logs one line.
+# SCB_NIGHTLY_TAG pins a build, SCB_NIGHTLY_CHECK_HOURS (24) sets how often GitHub is asked.
+scb_opti_nightly() {   # logfunc
+    local log="$1" root="${SCB_NIGHTLY_ROOT:-$SCB_DLLS/optiscaler-nightly}" pin="${SCB_NIGHTLY_TAG:-}"
+    local stamp tag url sha tmp src info api="https://api.github.com/repos/optiscaler/OptiScaler-nightly/releases"
+    [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] || return 0
+    mkdir -p "$root" 2>/dev/null || return 1
+    stamp="$root/.last_check-${pin:-latest}"
+    if ! { [ -n "$pin" ] && [ -f "$root/$pin/OptiScaler.dll" ]; } && ! scb_fresh "$stamp" "${SCB_NIGHTLY_CHECK_HOURS:-24}"; then
+        if command -v curl >/dev/null && command -v python3 >/dev/null; then
+            if [ -n "$pin" ]; then api="$api/tags/$pin"; else api="$api?per_page=1"; fi
+            info=$(scb_host curl -fsSL --connect-timeout 5 --max-time 15 "$api" | scb_host python3 -I -c '
+import json, sys
+r = json.load(sys.stdin)
+if isinstance(r, list):
+    r = r[0]
+a = next(x for x in r["assets"] if x["name"].endswith(".7z"))
+print(r["tag_name"], a["browser_download_url"], a.get("digest", "").removeprefix("sha256:"))' 2>/dev/null) || info=""
+            read -r tag url sha <<<"$info"
+            if [ -z "$tag" ]; then "$log" "nightly: couldn't look up the release"
+            elif [ -f "$root/$tag/OptiScaler.dll" ]; then : >"$stamp"
+            elif [ -z "$sha" ]; then "$log" "nightly: no checksum for $tag; not using it"
+            else
+                "$log" "nightly: downloading $tag"
+                tmp=$(mktemp -d "$root/.dl.XXXXXX") && mkdir "$tmp/x" || return 1
+                if ! scb_fetch "$url" "$tmp/r.7z" 600; then "$log" "nightly: download failed: $url"; rm -rf "$tmp"
+                elif [ "$(scb_sha "$tmp/r.7z")" != "$sha" ]; then "$log" "nightly: checksum mismatch for $tag; not using it"; rm -rf "$tmp"
+                else
+                    if command -v bsdtar >/dev/null; then scb_host bsdtar -xf "$tmp/r.7z" -C "$tmp/x"
+                    elif command -v 7z >/dev/null; then scb_host 7z x -y -o"$tmp/x" "$tmp/r.7z" >/dev/null
+                    elif command -v 7za >/dev/null; then scb_host 7za x -y -o"$tmp/x" "$tmp/r.7z" >/dev/null
+                    else false; fi 2>/dev/null
+                    src=$(dirname "$(find "$tmp/x" -name OptiScaler.dll -print -quit 2>/dev/null)")
+                    if [ -f "$src/OptiScaler.dll" ]; then
+                        rm -rf "$root/$tag"; mv "$src" "$root/$tag" && : >"$stamp" && "$log" "nightly: installed $tag"
+                        # keep the newest 2
+                        find "$root" -mindepth 1 -maxdepth 1 -type d -name 'nightly-*' -printf '%f\n' | sort -V | head -n -2 \
+                            | while IFS= read -r d; do rm -rf "${root:?}/$d"; done
+                    else "$log" "nightly: couldn't unpack $tag (need bsdtar or 7z)"; fi
+                    rm -rf "$tmp"
+                fi
+            fi
+        else "$log" "nightly: update check needs curl and python3"; fi
+    fi
+    tag=${pin:-$(find "$root" -mindepth 1 -maxdepth 1 -type d -name 'nightly-*' -printf '%f\n' 2>/dev/null | sort -V | tail -n1)}
+    if [ -n "$tag" ] && [ -f "$root/$tag/OptiScaler.dll" ]; then
+        _SCB_UMU_LOADER=nightly
+        scb_umu_start "$root/$tag" "${SCB_NIGHTLY_UMU_SECONDS:-180}" "$log" "OptiScaler $tag"
+    else "$log" "nightly: no build downloaded yet"; fi
+    return 0
+}
+
 # fsr-multi: staged file name (fsr-<key>.dll / dlss-<key>.dll) -> name shown in OptiScaler's upscaler
 # list (OptiScaler uses the custom/ folder name as is).
 scb_fm_name() {

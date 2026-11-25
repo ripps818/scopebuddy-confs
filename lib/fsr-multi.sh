@@ -23,6 +23,7 @@ FSRMULTI_HX_BUILD="${FSRMULTI_HX_BUILD:-1}"
 FSRMULTI_HX_WAIT="${FSRMULTI_HX_WAIT:-1}"   # 1: hold the game start with a window (with Cancel) while the HLX build runs
 FSRMULTI_DITTOSR="${FSRMULTI_DITTOSR:-1}"
 FSRMULTI_HX_K="${FSRMULTI_HX_K:-1}"
+FSRMULTI_NIGHTLY="${FSRMULTI_NIGHTLY:-1}"           # 1: with a Proton whose OptiScaler is the stable one, swap in the official nightly
 FSRMULTI_HX_FG="${FSRMULTI_HX_FG:-1}"             # install HelixSR frame generation (OptiScaler custom FG provider)
 FSRMULTI_HX_FG_SELECT="${FSRMULTI_HX_FG_SELECT:-0}"   # 1: also make it the selected FG provider
 FSRMULTI_CHECK_HOURS="${FSRMULTI_CHECK_HOURS:-24}"
@@ -323,6 +324,9 @@ _fm_helixsr_stage() {
     fi
 }
 
+# this conf implies Proton's OptiScaler (an explicit PROTON_USE_OPTISCALER=0 above the source line still turns it off)
+[ -z "${PROTON_USE_OPTISCALER:-}" ] && export PROTON_USE_OPTISCALER=1
+
 if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] && [ "$PROTON_USE_OPTISCALER" != 0 ]; then
     _SCB_FSRMULTI_DONE=1
     mkdir -p "$FSRMULTI_SRC" 2>/dev/null || true
@@ -385,6 +389,11 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
                 *) export PROTON_OPTISCALER_CONFIG="${PROTON_OPTISCALER_CONFIG:+$PROTON_OPTISCALER_CONFIG;}FrameGen.FGInput=nvngxfg;FrameGen.FGNvngxReplacement=HelixSR-FG" ;;
             esac
         fi
+    fi
+    # custom/ upscalers and HelixSR need OptiScaler nightly: when Proton's own OptiScaler is the stable one and no
+    # other conf swaps its OptiScaler (Venom/OpenNR set _SCB_UMU_LOADER), put the official nightly over it
+    if [ "$FSRMULTI_NIGHTLY" = 1 ] && [ "$PROTON_USE_OPTISCALER" != nightly ] && [ -z "${_SCB_UMU_LOADER:-}" ]; then
+        scb_opti_nightly _fm_log
     fi
 fi
 
