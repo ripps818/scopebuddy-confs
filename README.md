@@ -51,6 +51,19 @@ opti_config FSR.UpscalerIndex=0 FSR.Fsr4GpuSupport=2
 - It exports `PROTON_OPTISCALER_CONFIG`.
 - It only does something when Proton's OptiScaler is on (`PROTON_USE_OPTISCALER=1` or `nightly`).
 
+## Non-Steam launchers (XIVLauncher, Heroic, ...)
+
+Games started through `umu-run` work too, with three differences from Steam:
+
+- `SCB_APPID`: there is no Steam AppID, so set one by hand (e.g. `export SCB_APPID=39210` for FFXIV) above the
+  `source ...conf` line. It names the per-game logs and the saved OptiScaler menu settings.
+- The prefix: umu gives wine `WINEPREFIX` but not `STEAM_COMPAT_DATA_PATH`. `lib/common.sh` sets
+  `STEAM_COMPAT_DATA_PATH` from `WINEPREFIX` when it is empty (umu keeps a `pfx -> .` symlink in the prefix; a
+  `WINEPREFIX` that ends in `/pfx` maps to its parent). On the very first launch the symlink does not exist yet,
+  so the components skip ("no Proton prefix") and work from the second launch on.
+- `PROTON_USE_OPTISCALER=1` only does something with Proton-CachyOS: point umu at it with
+  `PROTONPATH=/path/to/proton-cachyos` (or its name).
+
 ## Confs
 
 | Conf | What it does | Needs |

@@ -197,13 +197,14 @@ _fm_helixsr_build() {   # dir
         printf "%s [fsr-multi] build finished, exit %s (log: %s)\n" "$(date "+%F %T")" "$rc" "$1/fsr-multi-build.log" >>"$4"
         grep -i "preset k\|was not built\|not in this package\|error\|no proton" "$1/fsr-multi-build.log" | tail -4 | while IFS= read -r l; do
             printf "%s [fsr-multi]   setup says: %s\n" "$(date "+%F %T")" "$l" >>"$4"; done'
+    # (in a subshell that closes every inherited fd first, so the job can't hold the caller's lock)
     if command -v systemd-run >/dev/null 2>&1 \
-       && scb_host systemd-run --user --quiet --collect --description="ScopeBuddy: HLX DLSS build" -p Nice=10 \
+       && ( scb_close_fds; scb_host systemd-run --user --quiet --collect --description="ScopeBuddy: HLX DLSS build" -p Nice=10 \
             --setenv=PATH --setenv=HOME --setenv=XDG_RUNTIME_DIR --setenv=XDG_CACHE_HOME --setenv=XDG_DATA_HOME \
-            bash -c "$job" _ "$dir" "$tmpdll" "$lock" "$FSRMULTI_LOG" "$kflag" </dev/null >/dev/null 2>&1; then
+            bash -c "$job" _ "$dir" "$tmpdll" "$lock" "$FSRMULTI_LOG" "$kflag" </dev/null >/dev/null 2>&1 ); then
         _fm_log "hlx-dlss: started as a systemd user unit (journalctl --user -u 'run-*' / the build log)"
     else
-        scb_host setsid nice -n 10 bash -c "$job" _ "$dir" "$tmpdll" "$lock" "$FSRMULTI_LOG" "$kflag" </dev/null >/dev/null 2>&1 &
+        ( scb_close_fds; scb_host setsid nice -n 10 bash -c "$job" _ "$dir" "$tmpdll" "$lock" "$FSRMULTI_LOG" "$kflag" ) </dev/null >/dev/null 2>&1 &
     fi
     disown 2>/dev/null || true
 }
@@ -223,7 +224,8 @@ Cancel starts the game now; the build keeps going in the background and HLX DLSS
     # Preset K alone (the network is built): the setup lists every shader ("... 'translated': True") and prints
     # "<name> compiled|cached" for each, so a real percentage is possible
     [ -n "${_FM_HX_KONLY:-}" ] && mode=()
-    { while [ ! -f "$done" ] && _fm_hx_alive "$dir"; do
+    { scb_close_fds
+      while [ ! -f "$done" ] && _fm_hx_alive "$dir"; do
           el="Elapsed: $(( (SECONDS - t0) / 60 )) min $(( (SECONDS - t0) % 60 )) s"
           if [ -n "${_FM_HX_KONLY:-}" ]; then
               tot=$(grep -c "'translated'" "$log" 2>/dev/null); dn=$(grep -cE ' (compiled|cached)$' "$log" 2>/dev/null)
@@ -233,8 +235,8 @@ Cancel starts the game now; the build keeps going in the background and HLX DLSS
               else echo "0"; echo "# $text"$'\n'"Preparing the shader compiler...  $el"; fi
           else echo "# $text"$'\n'"$el"; fi
           sleep 2
-      done; echo 100; } | scb_host "$tool" --progress "${mode[@]}" --auto-close --title="ScopeBuddy: building HLX DLSS" --width=520 \
-            --text="$text" "${extra[@]}" 2>/dev/null
+      done; echo 100; } | { scb_close_fds; scb_host "$tool" --progress "${mode[@]}" --auto-close --title="ScopeBuddy: building HLX DLSS" --width=520 \
+            --text="$text" "${extra[@]}" 2>/dev/null; }
     rc=${PIPESTATUS[1]}
     if [ -f "$done" ]; then _fm_log "hlx-dlss: the build finished (exit $(cat "$done" 2>/dev/null)) after $((SECONDS - t0))s"
     elif [ "$rc" != 0 ]; then _fm_log "hlx-dlss: build window cancelled; the game starts now, the build goes on in the background"

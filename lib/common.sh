@@ -5,6 +5,18 @@ _SCB_COMMON_LOADED=1
 # Everything the confs download or install lives under this one folder (one subfolder per component).
 SCB_DLLS="${SCB_DLLS:-${XDG_DATA_HOME:-$HOME/.local/share}/scopebuddy-dlls}"
 
+# Non-Steam launchers (XIVLauncher, Heroic, ...) run games through umu-run, which sets WINEPREFIX but not
+# STEAM_COMPAT_DATA_PATH. umu keeps a `pfx -> .` symlink inside the prefix, so the prefix folder itself is the compat
+# dir; if WINEPREFIX already is a ".../pfx", its parent is. Only exported when pfx exists, so a first launch (no
+# pfx yet) is skipped rather than creating a real pfx folder that umu would then trip over.
+if [ -z "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${WINEPREFIX:-}" ]; then
+    _scb_wp=${WINEPREFIX%/}
+    if [ "${_scb_wp##*/}" = pfx ]; then export STEAM_COMPAT_DATA_PATH="${_scb_wp%/*}"
+    elif [ -e "$_scb_wp/pfx" ]; then export STEAM_COMPAT_DATA_PATH="$_scb_wp"
+    fi
+    unset _scb_wp
+fi
+
 # ScopeBuddy sources configs with `set -eo pipefail`, so a failing command in a component would
 # abort the launch. scb_guard_begin turns both off, scb_guard_end puts back what was on (nesting
 # is fine). $- and shopt are read here, in the sourcing shell: a $( ) subshell reports errexit off.
@@ -27,6 +39,18 @@ scb_guard_end() {
     true
 }
 
+# Close every inherited fd above 2 (except bash's own 255). Call first thing in a background subshell/job so
+# it can never keep a caller's flock (the open file description) alive after the caller released it.
+scb_close_fds() {
+    local f n
+    for f in /proc/self/fd/*; do
+        n=${f##*/}
+        case $n in ""|*[!0-9]*) continue ;; esac
+        [ "$n" -gt 2 ] && [ "$n" != 255 ] && eval "exec $n>&-" 2>/dev/null
+    done
+    return 0
+}
+
 scb_log() {   # logfile tag message
     { printf '%s [%s] appid=%s %s\n' "$(date '+%F %T')" "$2" "${SteamAppId:-${SCB_APPID:-?}}" "$3" >>"$1"; } 2>/dev/null || true
 }
@@ -40,45 +64,55 @@ scb_host() { env -u LD_PRELOAD -u LD_LIBRARY_PATH "$@"; }
 # percentage when the server tells the size, else pulsing. kdialog: a timed pop-up. Otherwise notify-send.
 # SCB_DL_POPUP=0 turns it off. Needs a display; it is skipped silently without one.
 _scb_dl_begin() {   # url dest
-    _SCB_DL_PID=""
+    _SCB_DL_PID=""; _SCB_DL_ZF=""
     [ "${SCB_DL_POPUP:-1}" = 1 ] && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] || return 0
     local url=$1 dest=$2 label tool=""
     label=${url##*/}; label=${label%%\?*}
     for tool in zenity yad kdialog notify-send; do command -v "$tool" >/dev/null 2>&1 && break; tool=""; done
     [ -n "$tool" ] || return 0
+    _SCB_DL_ZF=$(mktemp 2>/dev/null) || _SCB_DL_ZF=""   # the window's own pid, so _scb_dl_end can close it too
     (
-        trap 'kill $(jobs -p) 2>/dev/null; exit 0' TERM
+        scb_close_fds   # never hold a caller's flock
+        zpid=""
+        trap '[ -n "$zpid" ] && kill "$zpid" 2>/dev/null; kill $(jobs -p) 2>/dev/null; exit 0' TERM
         sleep "${SCB_DL_POPUP_DELAY:-2}" & wait $!
+        # env (not scb_host) is run directly, so $! is the window's own pid, not a wrapper's
+        hostenv=(env -u LD_PRELOAD -u LD_LIBRARY_PATH)
         case "$tool" in
             zenity|yad)
                 local total size pct mb
                 total=$(scb_host curl -sIL --max-time 10 "$url" 2>/dev/null | tr -d '\r' \
                         | awk 'tolower($1)=="content-length:" {n=$2} END {print n+0}')
                 if [ "${total:-0}" -gt 0 ] 2>/dev/null; then
-                    { while :; do
-                        size=$(stat -c %s "$dest" 2>/dev/null || echo 0)
-                        pct=$((size * 100 / total)); [ "$pct" -gt 99 ] && pct=99
-                        mb=$((size / 1048576)); echo "$pct"; echo "# $label  ($mb of $((total / 1048576)) MB)"
-                        sleep 0.5
-                    done; } | scb_host "$tool" --progress --no-cancel --title="ScopeBuddy: downloading" --width=420 \
-                        --text="$label" 2>/dev/null &
+                    "${hostenv[@]}" "$tool" --progress --no-cancel --title="ScopeBuddy: downloading" --width=420 \
+                        --text="$label" 2>/dev/null < <(
+                        while :; do
+                            size=$(stat -c %s "$dest" 2>/dev/null || echo 0)
+                            pct=$((size * 100 / total)); [ "$pct" -gt 99 ] && pct=99
+                            mb=$((size / 1048576)); echo "$pct"; echo "# $label  ($mb of $((total / 1048576)) MB)"
+                            sleep 0.5
+                        done) &
                 else
-                    scb_host "$tool" --progress --pulsate --no-cancel --title="ScopeBuddy: downloading" --width=420 \
+                    "${hostenv[@]}" "$tool" --progress --pulsate --no-cancel --title="ScopeBuddy: downloading" --width=420 \
                         --text="$label" </dev/zero 2>/dev/null &
                 fi
-                wait $! ;;
+                zpid=$!
+                [ -n "$_SCB_DL_ZF" ] && printf '%s' "$zpid" >"$_SCB_DL_ZF" 2>/dev/null
+                wait "$zpid" ;;
             kdialog) scb_host kdialog --title "ScopeBuddy" --passivepopup "Downloading $label ..." 600 2>/dev/null ;;
             notify-send) scb_host notify-send -a ScopeBuddy -t 6000 "Downloading" "$label" 2>/dev/null ;;
         esac
-    ) >/dev/null 2>&1 &
+    ) </dev/null >/dev/null 2>&1 &
     _SCB_DL_PID=$!
     disown "$_SCB_DL_PID" 2>/dev/null || true
 }
 
 _scb_dl_end() {
-    [ -n "${_SCB_DL_PID:-}" ] || return 0
-    kill "$_SCB_DL_PID" 2>/dev/null || true
-    _SCB_DL_PID=""
+    local z=""
+    [ -n "${_SCB_DL_PID:-}" ] && kill "$_SCB_DL_PID" 2>/dev/null
+    [ -n "${_SCB_DL_ZF:-}" ] && { z=$(cat "$_SCB_DL_ZF" 2>/dev/null); rm -f "$_SCB_DL_ZF"; }
+    [ -n "$z" ] && kill "$z" 2>/dev/null
+    _SCB_DL_PID=""; _SCB_DL_ZF=""
     return 0
 }
 
@@ -135,9 +169,16 @@ scb_optipatcher() {
 # Is the game's wine (the one for this Proton prefix) running? Not just any wineserver: HelixSR's shader build runs
 # its own wine in a throw-away prefix, and the waiting loops below must not mistake it for the game's.
 scb_wineserver_up() {
-    local p pfx="WINEPREFIX=${STEAM_COMPAT_DATA_PATH:-}/pfx"
+    local p v want="${STEAM_COMPAT_DATA_PATH:-}"
+    [ -n "$want" ] || return 1
+    want=$(readlink -f "$want" 2>/dev/null) || return 1
     for p in $(pgrep -x wineserver 2>/dev/null); do
-        tr '\0' '\n' </proc/"$p"/environ 2>/dev/null | grep -qxF "$pfx" && return 0
+        # exact prefix match after resolving symlinks and trailing slashes: Proton's pfx, umu's pfx -> . or the
+        # prefix itself all land on the same folder; HelixSR's throw-away prefix does not
+        v=$(tr '\0' '\n' </proc/"$p"/environ 2>/dev/null | sed -n 's/^WINEPREFIX=//p' | head -n1)
+        [ -n "$v" ] || continue
+        v=$(readlink -f "$v" 2>/dev/null)
+        [ "$v" = "$want" ] || [ "$v" = "$want/pfx" ] && return 0
     done
     return 1
 }
@@ -177,6 +218,7 @@ scb_umu_start() {   # build-dir seconds logfunc label [hook-function, run once w
     mkdir -p "$umu" || return 1
     "$log" "umu mode: syncing $label into $umu for up to ${secs}s (after wine starts; nothing goes in the game folder)"
     (
+        scb_close_fds
         n=0; w=0; swaps=0
         while ! scb_wineserver_up && [ "$w" -lt 300 ]; do w=$((w + 1)); sleep 0.2; done
         while [ "$n" -lt $((secs * 5)) ]; do
@@ -226,6 +268,7 @@ scb_opti_ini_watch() {
     local lib="${BASH_SOURCE[0]%/*}" log="${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/optiscaler-ini.log"
     mkdir -p "$store" 2>/dev/null || return 0
     (
+        scb_close_fds
         umu="$STEAM_COMPAT_DATA_PATH/pfx/drive_c/windows/system32/umu"
         py() { scb_host python3 -I "$lib/optiscaler-ini.py" "$@"; }
         say() { scb_log "$log" optiscaler-ini "$*"; }
