@@ -5,7 +5,7 @@ source "$_scb_lib/cyboman-release.sh"
 unset _scb_lib
 
 scb_guard_begin
-export LOW_LATENCY_LAYER="${LOW_LATENCY_LAYER:-1}"
+export LOW_LATENCY_LAYER="${LOW_LATENCY_LAYER:-0}"
 
 # --- user settings ---------------------------------------------------------
 FSR4_REPO="${FSR4_REPO:-$SCB_DLLS/cyboman-repo}"

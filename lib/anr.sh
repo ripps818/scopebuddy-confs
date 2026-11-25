@@ -3,8 +3,8 @@ _scb_lib="${BASH_SOURCE[0]%/*}"
 source "$_scb_lib/common.sh"
 unset _scb_lib
 
-# low latency layer on unless you set LOW_LATENCY_LAYER yourself (0 turns it off)
-export LOW_LATENCY_LAYER="${LOW_LATENCY_LAYER:-1}"
+# low latency layer off by default (OptiScaler converts Reflex to Anti-Lag itself); LOW_LATENCY_LAYER=1 turns it on
+export LOW_LATENCY_LAYER="${LOW_LATENCY_LAYER:-0}"
 
 ANR_ROOT="${ANR_ROOT:-$SCB_DLLS/anr}"
 ANR_TAG="${ANR_TAG:-}"

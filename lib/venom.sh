@@ -97,7 +97,7 @@ case "$VENOM_MODE" in
         if [ -z "${STEAM_COMPAT_DATA_PATH:-}" ]; then
             _vn_log "no Proton prefix (STEAM_COMPAT_DATA_PATH unset); nothing done"
         else
-            export LOW_LATENCY_LAYER="${LOW_LATENCY_LAYER:-1}"   # like fsr4/cyboman: Venom's FSR 4 path wants the low latency layer
+            export LOW_LATENCY_LAYER="${LOW_LATENCY_LAYER:-0}"   # off by default; LOW_LATENCY_LAYER=1 turns it on
             scb_opti_on || export PROTON_USE_OPTISCALER=1       # Proton's OptiScaler is what gets replaced
             [ "$VENOM_PROXY" != dxgi.dll ] && export PROTON_OPTISCALER_NAME="$VENOM_PROXY"
             # the add-ons: fsr-multi's upscalers and ANR's FG provider are put in OptiScaler's custom/ folder
