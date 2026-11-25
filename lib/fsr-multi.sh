@@ -4,6 +4,10 @@ source "$_scb_lib/common.sh"
 source "$_scb_lib/cyboman-release.sh"
 unset _scb_lib
 
+# Already did the work in this launch (venom.conf bundles this, and a conf may source it too): don't run it, or
+# queue on its own lock, a second time. Set below, only once the update actually ran.
+[ -n "${_SCB_FSRMULTI_DONE:-}" ] && return 0
+
 # low latency layer on unless you set LOW_LATENCY_LAYER yourself (0 turns it off)
 export LOW_LATENCY_LAYER="${LOW_LATENCY_LAYER:-1}"
 
@@ -19,6 +23,8 @@ FSRMULTI_HX_BUILD="${FSRMULTI_HX_BUILD:-1}"
 FSRMULTI_HX_WAIT="${FSRMULTI_HX_WAIT:-1}"   # 1: hold the game start with a window (with Cancel) while the HLX build runs
 FSRMULTI_DITTOSR="${FSRMULTI_DITTOSR:-1}"
 FSRMULTI_HX_K="${FSRMULTI_HX_K:-1}"
+FSRMULTI_HX_FG="${FSRMULTI_HX_FG:-1}"             # install HelixSR frame generation (OptiScaler custom FG provider)
+FSRMULTI_HX_FG_SELECT="${FSRMULTI_HX_FG_SELECT:-0}"   # 1: also make it the selected FG provider
 FSRMULTI_CHECK_HOURS="${FSRMULTI_CHECK_HOURS:-24}"
 FSRMULTI_HX_ROOT="${HELIXSR_ROOT:-$SCB_DLLS/helixsr}"
 FSRMULTI_LOG="${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/fsr-multi.log"
@@ -254,6 +260,7 @@ _fm_helixsr_stage() {
         || cp -f --reflink=auto "$dir/HLX-FSR4/amd_fidelityfx_upscaler_dx12.dll" "$FSRMULTI_SRC/fsr-hlx-fsr4.dll"
     # HLX FSR 4 Full (ships in the Scaler package's custom folder) and HLX FSR 4's Vulkan build
     cust="$dir/helixsr-scaler/OptiScaler/custom"
+    _FM_HX_FGSRC=""; [ -f "$cust/HelixSR-FG/dlssg/nvngx_dlssg.dll" ] && _FM_HX_FGSRC="$cust/HelixSR-FG"
     if [ -f "$cust/HLX FSR 4 Full/ffx/amd_fidelityfx_upscaler_dx12.dll" ]; then
         cmp -s "$cust/HLX FSR 4 Full/ffx/amd_fidelityfx_upscaler_dx12.dll" "$FSRMULTI_SRC/fsr-hlx-fsr4-full.dll" 2>/dev/null \
             || cp -f --reflink=auto "$cust/HLX FSR 4 Full/ffx/amd_fidelityfx_upscaler_dx12.dll" "$FSRMULTI_SRC/fsr-hlx-fsr4-full.dll"
@@ -317,6 +324,7 @@ _fm_helixsr_stage() {
 }
 
 if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] && [ "$PROTON_USE_OPTISCALER" != 0 ]; then
+    _SCB_FSRMULTI_DONE=1
     mkdir -p "$FSRMULTI_SRC" 2>/dev/null || true
     if command -v flock >/dev/null && exec {_fm_lockfd}>"$FSRMULTI_SRC/.lock"; then
         flock -w 900 "$_fm_lockfd"
@@ -362,10 +370,26 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
         case " $_fm_n " in *" $n "*) ;; *) _fm_n+="${_fm_n:+ }$n" ;; esac
     done
     _fm_log "custom upscalers: ${_fm_n:-none}"
+    # HelixSR frame generation (3.4.0+): custom/HelixSR-FG/dlssg/; your edits to its helixsr.ini survive updates
+    if [ "$FSRMULTI_HX_FG" = 1 ] && [ -n "${_FM_HX_FGSRC:-}" ]; then
+        d="$FSRMULTI_DST/HelixSR-FG/dlssg"
+        mkdir -p "$d" 2>/dev/null && {
+            cmp -s "$_FM_HX_FGSRC/dlssg/nvngx_dlssg.dll" "$d/nvngx_dlssg.dll" 2>/dev/null \
+                || cp -f --reflink=auto "$_FM_HX_FGSRC/dlssg/nvngx_dlssg.dll" "$d/nvngx_dlssg.dll" 2>/dev/null
+            [ -f "$d/helixsr.ini" ] || cp -f "$_FM_HX_FGSRC/dlssg/helixsr.ini" "$d/helixsr.ini" 2>/dev/null
+            _fm_log "HelixSR frame generation installed (provider HelixSR-FG)"
+        }
+        if [ "$FSRMULTI_HX_FG_SELECT" = 1 ]; then
+            case "${PROTON_OPTISCALER_CONFIG:-}" in
+                *FrameGen.FGNvngxReplacement=*) ;;
+                *) export PROTON_OPTISCALER_CONFIG="${PROTON_OPTISCALER_CONFIG:+$PROTON_OPTISCALER_CONFIG;}FrameGen.FGInput=nvngxfg;FrameGen.FGNvngxReplacement=HelixSR-FG" ;;
+            esac
+        fi
+    fi
 fi
 
 unset -f _fm_log _fm_cyboman_update _fm_dittosr_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_wait _fm_hx_alive _fm_helixsr_stage
-unset _FM_HX_WAIT _FM_NOBUILD _FM_HX_KONLY _fm_n _fm_lockfd f n d api dll ini want k cust
+unset _FM_HX_FGSRC _FM_HX_WAIT _FM_NOBUILD _FM_HX_KONLY _fm_n _fm_lockfd f n d api dll ini want k cust
 
 scb_optipatcher
 scb_opti_ini_watch   # keep the changes saved in OptiScaler's menu (lib/common.sh)

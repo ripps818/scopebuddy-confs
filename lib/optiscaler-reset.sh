@@ -44,6 +44,13 @@ if [ "${SCB_NO_RESET:-0}" != 1 ] && [ -n "${STEAM_COMPAT_DATA_PATH:-}" ]; then
         find "$_reset_d" -type f ! -name nr_fg.ini ! -name 'nr_fg-*.log' -delete 2>/dev/null || true
         find "$_reset_d" -mindepth 1 -type d -empty -delete 2>/dev/null || true
     fi
+    # fsr-multi.conf: HelixSR-FG (keep its helixsr.ini)
+    _reset_d="$_reset_umu/OptiScaler/custom/HelixSR-FG"
+    if [ -d "$_reset_d" ]; then
+        find "$_reset_d" -type f ! -name '*.ini' ! -name '*.log' -delete 2>/dev/null || true
+        find "$_reset_d" -mindepth 1 -depth -type d -empty -delete 2>/dev/null || true
+        rmdir "$_reset_d" 2>/dev/null || true
+    fi
     rmdir "$_reset_umu/OptiScaler/custom" 2>/dev/null || true
     _reset_d="$_reset_umu/OptiScaler"
     for _reset_src in "$SCB_DLLS/fsrsdk" "$SCB_DLLS/fsr4-4.1.2"; do   # fsr4-4.1.2: the old folder name
