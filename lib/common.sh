@@ -163,7 +163,41 @@ scb_optipatcher() {
     [ -n "${_SCB_OPTIPATCHER_DONE:-}" ] && return 0
     scb_opti_on || return 0
     _SCB_OPTIPATCHER_DONE=1
+    scb_anticheat_warn
     source "${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/lib/optipatcher.sh" || true
+}
+
+# Anti-cheat warning: our confs never touch the game folder, but OptiScaler is still loaded into the game, and an
+# anti-cheat that checks modules (Easy Anti-Cheat, BattlEye) can kick or ban you online. When the game folder has
+# one, show a warning window once per game (zenity/yad/kdialog, else notify-send; it never holds the launch) and
+# log it. SCB_ANTICHEAT_WARN=0 turns it off; delete $SCB_CONFIGDIR/anticheat-warned/<appid> to see it again.
+scb_anticheat_warn() {
+    [ "${SCB_ANTICHEAT_WARN:-1}" = 1 ] && scb_opti_on || return 0
+    local gd="${STEAM_COMPAT_INSTALL_PATH:-}" cfg="${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}" appid hit tool="" msg
+    [ -d "$gd" ] || { declare -F SCB_GetGameDir >/dev/null && [ -n "${command:-}" ] && gd=$(SCB_GetGameDir "$command" 2>/dev/null); }
+    [ -d "$gd" ] || return 0
+    appid="${SteamAppId:-${SCB_APPID:-${STEAM_COMPAT_DATA_PATH##*/}}}"
+    [ -e "$cfg/anticheat-warned/$appid" ] && return 0
+    hit=$(find "$gd" -maxdepth 4 \( -iname 'EasyAntiCheat*' -o -iname 'start_protected_game.exe' -o -iname 'BEService*' \
+          -o -iname 'BattlEye*' \) -printf '%f\n' 2>/dev/null | head -n1)
+    [ -n "$hit" ] || return 0
+    mkdir -p "$cfg/anticheat-warned" 2>/dev/null && : >"$cfg/anticheat-warned/$appid"
+    scb_log "$cfg/anticheat.log" anticheat "found $hit in $gd"
+    [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] || return 0
+    for tool in zenity yad kdialog notify-send; do command -v "$tool" >/dev/null 2>&1 && break; tool=""; done
+    [ -n "$tool" ] || return 0
+    msg="This game has an anti-cheat ($hit). OptiScaler is loaded into it; nothing is written to the game folder, but anti-cheat that checks loaded modules can still kick or ban you in online play. Use it in single-player only, or turn the OptiScaler conf off for this game."
+    (
+        scb_close_fds
+        case "$tool" in
+            zenity) scb_host zenity --warning --no-markup --timeout=60 --title="ScopeBuddy: anti-cheat found" --width=420 --text="$msg" ;;
+            yad) scb_host yad --image=dialog-warning --timeout=60 --button=OK:0 --title="ScopeBuddy: anti-cheat found" --width=420 --text="$msg" ;;
+            kdialog) scb_host kdialog --title "ScopeBuddy: anti-cheat found" --sorry "$msg" ;;
+            *) scb_host notify-send -a ScopeBuddy -u critical "Anti-cheat found ($hit)" "$msg" ;;
+        esac
+    ) </dev/null >/dev/null 2>&1 &
+    disown 2>/dev/null || true
+    return 0
 }
 
 # Is the game's wine (the one for this Proton prefix) running? Not just any wineserver: HelixSR's shader build runs
