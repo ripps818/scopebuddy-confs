@@ -77,6 +77,13 @@ def main(a):
         lines, cur = parse(ini)
         sv, old = read_pairs(saved), read_pairs(base)
         n = 0
+        # OptiScaler 0.9.4+ split FGType into FGInput + FGOutput; a FGType saved by an older menu would be dropped
+        # (the key is gone) and the game would fall back to no frame generation. Carry it over to both new keys.
+        for k, (s, o, v) in list(sv.items()):
+            if k[1] == 'fgtype' and k not in cur:
+                for new in ('fginput', 'fgoutput'):
+                    if (k[0], new) in cur and (k[0], new) not in sv:
+                        sv[(k[0], new)] = (s, cur[(k[0], new)][2], v)
         for k, (s, o, v) in sv.items():
             if k not in cur:
                 continue
