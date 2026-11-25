@@ -80,6 +80,7 @@ Games started through `umu-run` work too, with three differences from Steam:
 | `mfgunlocker.conf` | Installs MFG Unlocker as an OptiScaler plugin for XeMFG (up to 6x). | `PROTON_USE_OPTISCALER=nightly` (OptiScaler 10). Don't combine with `mlfg.conf`. |
 | `opennr.conf` | Installs the OpenNR-OptiScaler fork (DLSS 5 neural rendering bridge, FSR-RR, XeFG) by overwriting Proton's OptiScaler in the prefix (nothing goes in the game folder). Sets `PROTON_USE_OPTISCALER=1` if it is unset. | Neural backend files in `$SCB_DLLS/opennr/backend/` |
 | `venom.conf` | Installs [OptiScaler Venom](https://github.com/LorenzoKy/Optiscaler-Venom) (OptiScaler build with extra OSD rows / graphs and FG timing) by overwriting Proton's OptiScaler in the prefix (nothing goes in the game folder). `VENOM_CHANNEL=release` or `nightly`, or pin with `VENOM_TAG`. It also installs the fsr-multi upscalers and ANR's FG provider (pick them in OptiScaler's menu); `VENOM_BUNDLE=0` skips that. Turns on `LOW_LATENCY_LAYER`. A background loop waits for wine and overwrites Proton's OptiScaler. | `bsdtar` or `7z`, Python 3. Don't combine with `opennr.conf`. |
+| `vkd3d.conf` | Keeps upstream vkd3d-proton (`d3d12.dll`, `d3d12core.dll`) up to date in the prefix instead of the copy Proton ships (SHA-256 checked, Proton's copies kept as `.scb-orig`, nothing goes in the game folder). Adds `d3d12,d3d12core=n,b` to `WINEDLLOVERRIDES`. Pin with `VKD3D_TAG`; `VKD3D_MODE=off` restores Proton's files. | A Proton prefix; curl, tar with zstd, Python 3. Delete any hand-placed `d3d12*.dll` in the game folder, which wins over the prefix. |
 | `luma.conf` | Installs a [Luma Framework](https://github.com/Filoppi/Luma-Framework) HDR/rendering mod (ReShade addon) next to the game exe, picked per game with `LUMA_MOD=<name>` or guessed from the Steam folder name. Updates from the rolling `latest-N` release. | Python 3. With OptiScaler on, Luma's ReShade is loaded through OptiScaler (`Plugins.LoadReshade`) instead of as `dxgi.dll`. Don't combine with `opennr.conf`. |
 
 Each conf has a header comment listing its settings (for example `FSR4_MODE`, `FSR4_DLL_TARGET`, `OPENNR_MODE`, `MFGUNLOCKER_TAG`). Those headers are the reference for the options.
@@ -96,7 +97,7 @@ The confs are thin. Each one sources a script of the same name in `lib/`, and th
 | `optiscaler-reset.sh` | Removes the plugins and DLLs our confs installed, at the start of each launch. Skip it with `SCB_NO_RESET=1`. |
 | `optipatcher.sh` | Updates OptiPatcher every 6 hours and installs it in the prefix. Skip it with `SCB_NO_OPTIPATCHER=1`. |
 | `cyboman.sh`, `cyboman-release.sh` | Logic and release lookup for `cyboman.conf` and `fsr-multi.conf`. |
-| `anr.sh`, `fsr-multi.sh`, `fsrsdk.sh`, `mako.sh`, `mfgunlocker.sh`, `opennr.sh`, `venom.sh`, `luma.sh` | Logic for the conf of the same name. |
+| `anr.sh`, `fsr-multi.sh`, `fsrsdk.sh`, `mako.sh`, `mfgunlocker.sh`, `opennr.sh`, `venom.sh`, `luma.sh`, `vkd3d.sh` | Logic for the conf of the same name. |
 
 ## Files and logs
 
