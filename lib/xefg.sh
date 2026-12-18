@@ -19,16 +19,13 @@ _xefg_log() { scb_log "$XEFG_LOG" xefg "$*"; }
 # Download the newest release (or XEFG_TAG) into $XEFG_ROOT/pkg, checked against the SHA-256 GitHub lists.
 _xefg_update() {
     scb_guard_begin
-    local stamp="$XEFG_ROOT/.last_check" api json url file want tmp
+    local stamp="$XEFG_ROOT/.last_check" api url file want tmp
     if scb_fresh "$stamp" "$XEFG_CHECK_HOURS" && [ -d "$XEFG_ROOT/pkg" ] && [ -z "$XEFG_TAG" ]; then scb_guard_end; return 0; fi
     mkdir -p "$XEFG_ROOT" || { scb_guard_end; return 1; }
     if [ -n "$XEFG_TAG" ]; then api="https://api.github.com/repos/$_XEFG_REPO/releases/tags/$XEFG_TAG"
     else api="https://api.github.com/repos/$_XEFG_REPO/releases/latest"; fi
-    json=$(scb_get "$api" "Accept: application/vnd.github+json" 2>/dev/null | tr -d '\n')
-    url=$(printf '%s' "$json" | grep -o 'https://[^"]*/download/[^"/]*/dlssg-to-xefg-[^"/]*\.zip' | head -n1)
+    read -r url want < <(scb_gh_asset "$api" '^dlssg-to-xefg-.*\.zip$')
     file=${url##*/}
-    want=$(printf '%s' "$json" | grep -o '"name": *"'"$file"'"[^}]*"digest": *"sha256:[0-9a-f]*"' | grep -o 'sha256:[0-9a-f]*' | head -n1)
-    want=${want#sha256:}
     if [ -z "$url" ] || [ -z "$want" ]; then
         _xefg_log "couldn't find a release with a checksum (tag ${XEFG_TAG:-latest}); using the cached package if any"
         scb_guard_end; return 1

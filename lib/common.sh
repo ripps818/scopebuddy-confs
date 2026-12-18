@@ -138,6 +138,23 @@ scb_fresh() {   # stamp-file hours: touched within that many hours
 
 scb_sha() { sha256sum "$1" | cut -d' ' -f1; }
 
+# GitHub release asset: api-url name-regex -> "download-url sha256" (the digest GitHub lists for the asset).
+# The api-url is a releases/latest or releases/tags/<tag> URL; needs python3.
+scb_gh_asset() {
+    scb_get "$1" "Accept: application/vnd.github+json" 2>/dev/null | scb_host python3 -I -c '
+import sys, json, re
+try:
+    rel = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+for a in rel.get("assets", []):
+    d = a.get("digest") or ""
+    if re.search(sys.argv[1], a.get("name", "")) and d.startswith("sha256:"):
+        print(a["browser_download_url"], d[7:])
+        break
+' "$2"
+}
+
 scb_unzip_one() {   # zip member dest
     if command -v unzip >/dev/null 2>&1; then scb_host unzip -p "$1" "$2" >"$3"
     elif command -v bsdtar >/dev/null 2>&1; then scb_host bsdtar -xOf "$1" "$2" >"$3"
