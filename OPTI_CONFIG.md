@@ -88,4 +88,4 @@ The full list with comments is the `OptiScaler.ini` that ships in each OptiScale
 - Source order decides. The last `opti_config` for a key wins, so source `mako.conf` after the other confs.
 - Guards: `fsr4.conf`, `lib/fsrsdk.sh` skip their FSR block if `FSR.Fsr4GpuSupport=` is already set, and
   `lib/anr.sh` skips if `FrameGen.FGNvngxReplacement=` is already set. Set your own value above the `source` line to keep it.
-- Frame generation conflicts: `anr.conf`, `mfgunlocker.conf` and `mako.conf` all want `FrameGen.*`. Use one.
+- Frame generation conflicts: `anr.conf`, `xefg.conf`, `mfgunlocker.conf` and `mako.conf` all want `FrameGen.*`. Use one.
