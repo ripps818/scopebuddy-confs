@@ -395,10 +395,17 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
     if [ "$FSRMULTI_NIGHTLY" = 1 ] && [ "$PROTON_USE_OPTISCALER" != nightly ] && [ -z "${_SCB_UMU_LOADER:-}" ]; then
         scb_opti_nightly _fm_log
     fi
+    # the other bundled add-ons (installed, never selected: pick them in OptiScaler's menu). They are separate confs
+    # (xefg.conf, opensr.conf, openrr.conf) that this bundle and venom.conf can also install. OpenSR/OpenRR need your own NVIDIA
+    # dlls (OPENSR_NVNGX_DLSS, OPENRR_NVNGX_DLSSD), so they are off unless asked for.
+    _fm_dir="${BASH_SOURCE[0]%/*}"
+    [ "${FSRMULTI_XEFG:-1}" = 1 ] && { XEFG_SELECT="${XEFG_SELECT:-0}" source "$_fm_dir/xefg.sh" || _fm_log "the dlssg-to-xefg add-on failed (see xefg.log)"; }
+    [ "${FSRMULTI_OPENSR:-0}" = 1 ] && { OPENSR_SELECT="${OPENSR_SELECT:-0}" source "$_fm_dir/opensr.sh" || _fm_log "the OpenSR add-on failed (see opensr.log)"; }
+    [ "${FSRMULTI_OPENRR:-0}" = 1 ] && { source "$_fm_dir/openrr.sh" || _fm_log "the OpenRR add-on failed (see openrr.log)"; }
 fi
 
 unset -f _fm_log _fm_cyboman_update _fm_dittosr_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_wait _fm_hx_alive _fm_helixsr_stage
-unset _FM_HX_FGSRC _FM_HX_WAIT _FM_NOBUILD _FM_HX_KONLY _fm_n _fm_lockfd f n d api dll ini want k cust
+unset _fm_dir _FM_HX_FGSRC _FM_HX_WAIT _FM_NOBUILD _FM_HX_KONLY _fm_n _fm_lockfd f n d api dll ini want k cust
 
 scb_optipatcher
 scb_opti_ini_watch   # keep the changes saved in OptiScaler's menu (lib/common.sh)
