@@ -18,7 +18,7 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && scb_opti_on; then
     scb_guard_begin
     mkdir -p "$OPENSR_ROOT" 2>/dev/null
     if command -v flock >/dev/null && exec {_osr_lockfd}>"$OPENSR_ROOT/.lock"; then flock -w 300 "$_osr_lockfd"; fi
-    scb_asi_update "$OPENSR_ROOT" TheAutomatic/OpenSR 'OptiScaler\.zip$' "${OPENSR_TAG:-}" "${OPENSR_CHECK_HOURS:-24}"
+    scb_asi_update "$OPENSR_ROOT" OpenNeuralRendering/OpenSR '^OpenSR-asi-.*\.zip$' "${OPENSR_TAG:-}" "${OPENSR_CHECK_HOURS:-24}"
     if [ -d "$OPENSR_ROOT/x" ] && scb_asi_install "$OPENSR_ROOT" opensr-amd.asi opensr-amd; then
         [ -n "${OPENSR_NVNGX_DLSS:-}" ] && scb_asi_dll "$OPENSR_NVNGX_DLSS" nvngx_dlss.dll opensr-amd
         scb_asi_config

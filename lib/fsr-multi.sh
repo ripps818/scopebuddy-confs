@@ -383,29 +383,50 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
             [ -f "$d/helixsr.ini" ] || cp -f "$_FM_HX_FGSRC/dlssg/helixsr.ini" "$d/helixsr.ini" 2>/dev/null
             _fm_log "HelixSR frame generation installed (provider HelixSR-FG)"
         }
-        if [ "$FSRMULTI_HX_FG_SELECT" = 1 ]; then
-            case "${PROTON_OPTISCALER_CONFIG:-}" in
-                *FrameGen.FGNvngxReplacement=*) ;;
-                *) export PROTON_OPTISCALER_CONFIG="${PROTON_OPTISCALER_CONFIG:+$PROTON_OPTISCALER_CONFIG;}FrameGen.FGInput=nvngxfg;FrameGen.FGNvngxReplacement=HelixSR-FG" ;;
-            esac
-        fi
     fi
     # custom/ upscalers and HelixSR need OptiScaler nightly: when Proton's own OptiScaler is the stable one and no
     # other conf swaps its OptiScaler (Venom/OpenNR set _SCB_UMU_LOADER), put the official nightly over it
     if [ "$FSRMULTI_NIGHTLY" = 1 ] && [ "$PROTON_USE_OPTISCALER" != nightly ] && [ -z "${_SCB_UMU_LOADER:-}" ]; then
         scb_opti_nightly _fm_log
     fi
-    # the other bundled add-ons (installed, never selected: pick them in OptiScaler's menu). They are separate confs
-    # (xefg.conf, opensr.conf, openrr.conf) that this bundle and venom.conf can also install. OpenSR/OpenRR need your own NVIDIA
-    # dlls (OPENSR_NVNGX_DLSS, OPENRR_NVNGX_DLSSD), so they are off unless asked for.
+    # the other bundled add-ons. They are separate confs (xefg.conf, anr.conf, openfg.conf, opensr.conf, openrr.conf) that
+    # this bundle and venom.conf also install. Every FG provider is installed; only the one FSRMULTI_FG names is the output
+    # (a provider you saved in OptiScaler's menu is put back over it). OpenSR/OpenRR need your own NVIDIA dlls
+    # (OPENSR_NVNGX_DLSS, OPENRR_NVNGX_DLSSD), so they are off unless asked for.
     _fm_dir="${BASH_SOURCE[0]%/*}"
-    [ "${FSRMULTI_XEFG:-1}" = 1 ] && { XEFG_SELECT="${XEFG_SELECT:-0}" source "$_fm_dir/xefg.sh" || _fm_log "the dlssg-to-xefg add-on failed (see xefg.log)"; }
+    [ "${FSRMULTI_XEFG:-1}" = 1 ] && { XEFG_SELECT=0 source "$_fm_dir/xefg.sh" || _fm_log "the dlssg-to-xefg add-on failed (see xefg.log)"; }
+    [ "${FSRMULTI_OPENFG:-1}" = 1 ] && { source "$_fm_dir/openfg.sh" || _fm_log "the OpenFG add-on failed (see openfg.log)"; }
+    # venom.conf (and any loader that sets _SCB_UMU_LOADER) installs ANR itself
+    [ "${FSRMULTI_ANR:-1}" = 1 ] && [ -z "${_SCB_UMU_LOADER:-}" ] && { ANR_SELECT=0 source "$_fm_dir/anr.sh" || _fm_log "the ANR add-on failed (see anr.log)"; }
     [ "${FSRMULTI_OPENSR:-0}" = 1 ] && { OPENSR_SELECT="${OPENSR_SELECT:-0}" source "$_fm_dir/opensr.sh" || _fm_log "the OpenSR add-on failed (see opensr.log)"; }
     [ "${FSRMULTI_OPENRR:-0}" = 1 ] && { source "$_fm_dir/openrr.sh" || _fm_log "the OpenRR add-on failed (see openrr.log)"; }
+    # the FG output; the older switches still work when FSRMULTI_FG is unset
+    _fm_fg="${FSRMULTI_FG:-}"
+    if [ -z "$_fm_fg" ]; then
+        if [ "${ANR_SELECT:-0}" = 1 ]; then _fm_fg=anr
+        elif [ "$FSRMULTI_HX_FG_SELECT" = 1 ]; then _fm_fg=helix
+        elif [ "${XEFG_SELECT:-1}" = 0 ]; then _fm_fg=none
+        else _fm_fg=xefg; fi
+    fi
+    case "$_fm_fg" in
+        xefg) _fm_fgname=dlssg-to-xefg ;;
+        helix) _fm_fgname=HelixSR-FG ;;
+        anr) _fm_fgname="Apex Neural Rendering FG" ;;
+        openfg) _fm_fgname=OpenFG ;;
+        none) _fm_fgname= ;;
+        *) _fm_log "FSRMULTI_FG=$_fm_fg is not one of xefg, helix, anr, openfg, none; no FG output set"; _fm_fgname= ;;
+    esac
+    if [ -n "$_fm_fgname" ]; then
+        case "${PROTON_OPTISCALER_CONFIG:-}" in
+            *FrameGen.FGNvngxReplacement=*) ;;
+            *) export PROTON_OPTISCALER_CONFIG="${PROTON_OPTISCALER_CONFIG:+$PROTON_OPTISCALER_CONFIG;}FrameGen.FGInput=nvngxfg;FrameGen.FGNvngxReplacement=$_fm_fgname"
+               _fm_log "FG output: $_fm_fgname (turn on DLSS frame generation in the game)" ;;
+        esac
+    fi
 fi
 
 unset -f _fm_log _fm_cyboman_update _fm_dittosr_update _fm_helixsr_update _fm_helixsr_build _fm_helixsr_wait _fm_hx_alive _fm_helixsr_stage
-unset _fm_dir _FM_HX_FGSRC _FM_HX_WAIT _FM_NOBUILD _FM_HX_KONLY _fm_n _fm_lockfd f n d api dll ini want k cust
+unset _fm_dir _fm_fg _fm_fgname _FM_HX_FGSRC _FM_HX_WAIT _FM_NOBUILD _FM_HX_KONLY _fm_n _fm_lockfd f n d api dll ini want k cust
 
 scb_optipatcher
 scb_opti_ini_watch   # keep the changes saved in OptiScaler's menu (lib/common.sh)

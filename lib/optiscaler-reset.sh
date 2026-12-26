@@ -11,6 +11,7 @@
 # until Proton writes a fresh ini; put the settings you want in PROTON_OPTISCALER_CONFIG.
 # fsrsdk.conf's DLLs are cleared too, but only copies byte-identical to the ones in
 # ~/.local/share/scopebuddy-dlls/fsrsdk (Proton's own files are kept); fsrsdk.conf copies them back.
+# opensr.conf, openrr.conf and openfg.conf's plugins and data folders go (their inis and logs stay).
 # anr.conf's package is cleared too, except nr_fg.ini and the logs. Turn the reset off for a game with SCB_NO_RESET=1 in its launch options.
 _scb_lib="${BASH_SOURCE[0]%/*}"
 source "$_scb_lib/common.sh"
@@ -51,6 +52,17 @@ if [ "${SCB_NO_RESET:-0}" != 1 ] && [ -n "${STEAM_COMPAT_DATA_PATH:-}" ]; then
         find "$_reset_d" -mindepth 1 -depth -type d -empty -delete 2>/dev/null || true
         rmdir "$_reset_d" 2>/dev/null || true
     fi
+    # opensr.conf, openrr.conf, openfg.conf: the plugin, and its data folders (copied with a .scb-version marker) lose
+    # everything except *.ini and *.log; openrr-amd.ini next to OptiScaler's dll stays. The confs copy them back.
+    for _reset_f in opensr-amd openrr-amd openfg-amd; do
+        rm -f "$_reset_umu/plugins/$_reset_f.asi" 2>/dev/null || true
+        for _reset_d in "$_reset_umu/$_reset_f" "$_reset_umu/OptiScaler/$_reset_f"; do
+            [ -f "$_reset_d/.scb-version" ] || continue
+            find "$_reset_d" -type f ! -name '*.ini' ! -name '*.log' -delete 2>/dev/null || true
+            find "$_reset_d" -mindepth 1 -depth -type d -empty -delete 2>/dev/null || true
+            rmdir "$_reset_d" 2>/dev/null || true
+        done
+    done
     rmdir "$_reset_umu/OptiScaler/custom" 2>/dev/null || true
     _reset_d="$_reset_umu/OptiScaler"
     for _reset_src in "$SCB_DLLS/fsrsdk" "$SCB_DLLS/fsr4-4.1.2"; do   # fsr4-4.1.2: the old folder name
