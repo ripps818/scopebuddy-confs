@@ -3,8 +3,18 @@ _scb_lib="${BASH_SOURCE[0]%/*}"
 source "$_scb_lib/common.sh"
 unset _scb_lib
 
-# Sourced twice in one launch (a game conf and a bundle): the second run does nothing.
-[ -n "${_SCB_VKD3D_DONE:-}" ] && return 0
+# The RDNA3 WMMA workaround (mlfg.conf) needs the FP8 emulation that Proton's own vkd3d-proton is built with; upstream
+# releases leave it out, which silently drops FSR 4 frame generation to FSR 3.1. So with it on, Proton's copy stays.
+_vk_wmma=""
+case "${DXIL_SPIRV_CONFIG:-}" in *wmma_rdna3_workaround*) _vk_wmma=1 ;; esac
+
+# Sourced twice in one launch (a game conf and a bundle): the second run does nothing, unless the workaround was
+# turned on after the first one swapped the DLLs (mlfg.conf sources this again for that): then it undoes the swap.
+if [ -n "${_SCB_VKD3D_DONE:-}" ]; then
+    if [ -z "$_vk_wmma" ] || [ "$_SCB_VKD3D_DONE" = off ]; then unset _vk_wmma; return 0; fi
+    [ -n "${_SCB_VKD3D_PID:-}" ] && kill "$_SCB_VKD3D_PID" 2>/dev/null || true   # it would swap them again once wine is up
+    unset _SCB_VKD3D_PID
+fi
 _SCB_VKD3D_DONE=1
 
 # ScopeBuddy sources this with `set -eo pipefail`; don't let a failure here abort the launch.
@@ -20,6 +30,12 @@ VKD3D_LOG="${SCB_CONFIGDIR:-$HOME/.config/scopebuddy}/vkd3d.log"
 _VKD3D_API="https://api.github.com/repos/HansKristian-Work/vkd3d-proton/releases"
 
 _vk_log() { scb_log "$VKD3D_LOG" vkd3d "$*"; }
+
+if [ -n "$_vk_wmma" ] && [ "$VKD3D_MODE" != off ]; then
+    VKD3D_MODE=off
+    _vk_log "wmma_rdna3_workaround is on: using Proton's own vkd3d-proton (upstream has no FP8 emulation)"
+fi
+[ "$VKD3D_MODE" = off ] && _SCB_VKD3D_DONE=off
 
 # Print "<tag> <url> <sha256>" for the wanted release (the .tar.zst with the DLLs).
 _vk_lookup() {
@@ -115,7 +131,8 @@ _vk_sync() {
             dst="$dir/$f.dll"
             [ -f "$src/${a%%:*}/$f.dll" ] || continue
             if [ "$VKD3D_MODE" = off ]; then
-                [ -f "$dst.scb-orig" ] && mv -f "$dst.scb-orig" "$dst" && n=$((n + 1))
+                if [ -f "$dst.scb-orig" ]; then mv -f "$dst.scb-orig" "$dst" && n=$((n + 1))
+                elif [ -f "$dst" ] && _vk_ours "${a%%:*}" "$f" "$dst"; then _vk_log "no Proton copy kept to put back for $dst"; fi
                 continue
             fi
             cmp -s "$src/${a%%:*}/$f.dll" "$dst" 2>/dev/null && continue
@@ -149,10 +166,11 @@ else
             w=0; while ! scb_wineserver_up && [ "$w" -lt 300 ]; do w=$((w + 1)); sleep 0.2; done
             scb_wineserver_up && _vk_sync
         ) </dev/null >/dev/null 2>&1 &
+        _SCB_VKD3D_PID=$!
         disown 2>/dev/null || true
     fi
 fi
 
 unset -f _vk_log _vk_lookup _vk_select _vk_prune _vk_ok _vk_update _vk_ours _vk_sync
-unset _vk_lockfd
+unset _vk_lockfd _vk_wmma
 scb_guard_end

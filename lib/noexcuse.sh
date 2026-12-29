@@ -155,6 +155,8 @@ _nx_mode() {   # int8-ready(0|1)
         elif [ "$DXIL_SPIRV_CONFIG" != wmma_rdna3_workaround ]; then
             _nx_log "DXIL_SPIRV_CONFIG=$DXIL_SPIRV_CONFIG kept; RDNA3 needs exactly wmma_rdna3_workaround for FP8"
         fi
+        # the workaround needs Proton's own vkd3d-proton: if vkd3d.conf already swapped it in this launch, undo that
+        if [ -n "${_SCB_VKD3D_DONE:-}" ]; then source "$SCB_CONFIGDIR/lib/vkd3d.sh" || true; fi
     fi
 }
 
