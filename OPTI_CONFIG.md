@@ -45,6 +45,8 @@ opti_config Log.LogToFile=true Log.LogLevel=1
 | `Hotfix.CreateD3D12DeviceForLuma` | `true` | `lib/luma.sh`, only with `LUMA_D3D12_DEVICE=1` | Delays ReShade and creates the D3D12 device first. Avoids warnings and crashes with Luma and some other ReShade mods. |
 | `FrameGen.FGInput` | `nvngxfg` | `lib/anr.sh` (`anr.conf`) | Selects the frame generation source: the game's DLSS FG hook, answered by a custom provider. |
 | `FrameGen.FGNvngxReplacement` | `Apex Neural Rendering FG` | `lib/anr.sh` (`anr.conf`) | Names the custom FG provider (the folder in `OptiScaler/custom/`) that replaces NVIDIA's FG. Needs an OptiScaler with this option. Skipped if already set. |
+| `FrameGen.FGInput`, `FrameGen.FGNvngxReplacement` | `nvngxfg`, `NoExcuse-FG` | `lib/noexcuse.sh` (`noexcuse.conf`) | Same as ANR's, for NoExcuse-FG (`NOEXCUSE_INPUT=dlssg`, the default). `NoExcuse-FG INT8` with `NOEXCUSE_MODE=balanced` or `speed`. |
+| `FrameGen.Enabled`, `FrameGen.FGInput`, `FrameGen.FGOutput`, `FSRFG.Provider` | `true`, `fsrfg`, `fsrfg`, `NoExcuse-FG` | `lib/noexcuse.sh`, only with `NOEXCUSE_INPUT=fsrfg` | Takes the game's FSR 3.1+ frame generation and has NoExcuse-FG generate the frames. |
 | `FrameGen.FGOutput` | `XeFG` or `DLSSG` | `lib/mfgunlocker.sh` (`mfgunlocker.conf`) | Only when `MFGUNLOCKER_FGOUTPUT` is set. MFG Unlocker extends both outputs to more multipliers. |
 | `FrameGen.Enabled` | `false` | `lib/mako.sh` (`mako.conf`) | Turns OptiScaler/Venom frame generation off so MAKO's FG doesn't run on top of it. `MAKO_DISABLE_OPTI_FG=0` skips it. |
 | `FrameGen.FGInput` | `nofg` | `lib/mako.sh` (`mako.conf`) | Same purpose: no FG input. Written after other confs, so it overrides ANR's `nvngxfg`. |
@@ -87,5 +89,5 @@ The full list with comments is the `OptiScaler.ini` that ships in each OptiScale
 
 - Source order decides. The last `opti_config` for a key wins, so source `mako.conf` after the other confs.
 - Guards: `fsr4.conf`, `lib/fsrsdk.sh` skip their FSR block if `FSR.Fsr4GpuSupport=` is already set, and
-  `lib/anr.sh` skips if `FrameGen.FGNvngxReplacement=` is already set. Set your own value above the `source` line to keep it.
-- Frame generation conflicts: `anr.conf`, `xefg.conf`, `mfgunlocker.conf` and `mako.conf` all want `FrameGen.*`. Use one.
+  `lib/anr.sh` skips if `FrameGen.FGNvngxReplacement=` is already set. `lib/noexcuse.sh` skips if any of its keys is set. Set your own value above the `source` line to keep it.
+- Frame generation conflicts: `anr.conf`, `xefg.conf`, `noexcuse.conf`, `mfgunlocker.conf` and `mako.conf` all want `FrameGen.*`. Use one.
