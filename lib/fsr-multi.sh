@@ -389,7 +389,7 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
     if [ "$FSRMULTI_NIGHTLY" = 1 ] && [ "$PROTON_USE_OPTISCALER" != nightly ] && [ -z "${_SCB_UMU_LOADER:-}" ]; then
         scb_opti_nightly _fm_log
     fi
-    # the other bundled add-ons. They are separate confs (xefg.conf, anr.conf, openfg.conf, opensr.conf, openrr.conf) that
+    # the other bundled add-ons. They are separate confs (xefg.conf, anr.conf, noexcuse.conf, openfg.conf, opensr.conf, openrr.conf) that
     # this bundle and venom.conf also install. Every FG provider is installed; only the one FSRMULTI_FG names is the output
     # (a provider you saved in OptiScaler's menu is put back over it). OpenSR/OpenRR need your own NVIDIA dlls
     # (OPENSR_NVNGX_DLSS, OPENRR_NVNGX_DLSSD), so they are off unless asked for.
@@ -413,9 +413,18 @@ if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ] && [ -n "${PROTON_USE_OPTISCALER:-}" ] &
         helix) _fm_fgname=HelixSR-FG ;;
         anr) _fm_fgname="Apex Neural Rendering FG" ;;
         openfg) _fm_fgname=OpenFG ;;
+        noexcuse) _fm_fgname= ;;   # lib/noexcuse.sh (below) sets the FG options itself, for NOEXCUSE_INPUT
         none) _fm_fgname= ;;
-        *) _fm_log "FSRMULTI_FG=$_fm_fg is not one of xefg, helix, anr, openfg, none; no FG output set"; _fm_fgname= ;;
+        *) _fm_log "FSRMULTI_FG=$_fm_fg is not one of xefg, helix, anr, openfg, noexcuse, none; no FG output set"; _fm_fgname= ;;
     esac
+    # NoExcuse-FG (noexcuse.conf's provider). Unless it is the output, DXIL_SPIRV_CONFIG is only set when it was picked and
+    # saved in OptiScaler's menu for this game: the variable affects all of the game's shaders.
+    if [ "$_fm_fg" = noexcuse ]; then
+        source "$_fm_dir/noexcuse.sh" || _fm_log "the NoExcuse-FG add-on failed (see noexcuse.log)"
+    elif [ "${FSRMULTI_NOEXCUSE:-1}" = 1 ]; then
+        NOEXCUSE_INPUT=none NOEXCUSE_WMMA="${NOEXCUSE_WMMA:-saved}" source "$_fm_dir/noexcuse.sh" \
+            || _fm_log "the NoExcuse-FG add-on failed (see noexcuse.log)"
+    fi
     if [ -n "$_fm_fgname" ]; then
         case "${PROTON_OPTISCALER_CONFIG:-}" in
             *FrameGen.FGNvngxReplacement=*) ;;

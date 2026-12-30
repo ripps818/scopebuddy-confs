@@ -37,7 +37,7 @@ def read_pairs(path):
             if not l or l.startswith('#') or '=' not in l or '.' not in l.split('=', 1)[0]:
                 continue
             k, v = l.split('=', 1)
-            s, o = k.split('.', 1)
+            s, o = k.rsplit('.', 1)   # plugin sections have a dot themselves: [Plugin.NoExcuse-FG]
             d[(s.strip().lower(), o.strip().lower())] = (s.strip(), o.strip(), v.strip())
     except OSError:
         pass

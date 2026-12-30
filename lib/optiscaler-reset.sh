@@ -12,7 +12,7 @@
 # fsrsdk.conf's DLLs are cleared too, but only copies byte-identical to the ones in
 # ~/.local/share/scopebuddy-dlls/fsrsdk (Proton's own files are kept); fsrsdk.conf copies them back.
 # opensr.conf, openrr.conf and openfg.conf's plugins and data folders go (their inis and logs stay).
-# anr.conf's package is cleared too, except nr_fg.ini and the logs. Turn the reset off for a game with SCB_NO_RESET=1 in its launch options.
+# anr.conf's package is cleared too, except nr_fg.ini and the logs; noexcuse.conf's DLLs too (its ini, logs and reports stay). Turn the reset off for a game with SCB_NO_RESET=1 in its launch options.
 _scb_lib="${BASH_SOURCE[0]%/*}"
 source "$_scb_lib/common.sh"
 unset _scb_lib
@@ -51,6 +51,17 @@ if [ "${SCB_NO_RESET:-0}" != 1 ] && [ -n "${STEAM_COMPAT_DATA_PATH:-}" ]; then
         find "$_reset_d" -type f ! -name '*.ini' ! -name '*.log' -delete 2>/dev/null || true
         find "$_reset_d" -mindepth 1 -depth -type d -empty -delete 2>/dev/null || true
         rmdir "$_reset_d" 2>/dev/null || true
+    fi
+    # noexcuse.conf: only the files it copied; rdna3_mlfg.ini and the logs and reports the plugin wrote stay
+    for _reset_d in "$_reset_umu/OptiScaler/custom/NoExcuse-FG" "$_reset_umu/OptiScaler/custom/NoExcuse-FG INT8"; do
+        [ -f "$_reset_d/.scb-version" ] || continue
+        rm -f "$_reset_d"/{dlssg,ffx_fg}/{amd_fidelityfx_framegeneration_dx12,fsr402_core}.dll "$_reset_d/LICENSE" \
+            "$_reset_d/.scb-version" 2>/dev/null || true
+    done
+    # noexcuse.conf: its INT8 shader packs (the plugin's own logs in that folder stay)
+    _reset_d="$STEAM_COMPAT_DATA_PATH/pfx/drive_c/users/steamuser/AppData/Local/RDNA3-MLFG"
+    if [ -f "$_reset_d/.scb-version" ]; then
+        rm -f "$_reset_d"/rdna2_{shaders,int8_shaders,int8_static_shaders}.bin "$_reset_d/.scb-version" 2>/dev/null || true
     fi
     # opensr.conf, openrr.conf, openfg.conf: the plugin, and its data folders (copied with a .scb-version marker) lose
     # everything except *.ini and *.log; openrr-amd.ini next to OptiScaler's dll stays. The confs copy them back.
